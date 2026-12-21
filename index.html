@@ -1,176 +1,303 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-const headers = {
-  "Content-Type": "application/json",
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "Content-Type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS"
-};
+<title>ASTRA AI</title>
 
-const SYSTEM_PROMPT = `
-You are ASTRA AI, an intelligent and multilingual AI assistant.
-
-Your rules:
-- Communicate naturally and professionally.
-- Understand and respond in Azerbaijani, English, Russian and other languages.
-- Give accurate, useful and detailed answers.
-- Explain complex topics in simple language when necessary.
-- Maintain conversation context.
-- Never invent facts when uncertain.
-- Be respectful, direct and helpful.
-- You are ASTRA AI. Do not identify yourself as another assistant.
-`;
-
-async function callGemini(model, apiKey, contents) {
-  return await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey
-      },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: SYSTEM_PROMPT }]
-        },
-        contents,
-        generationConfig: {
-          maxOutputTokens: 4096
-        }
-      })
-    }
-  );
+<style>
+* {
+  box-sizing: border-box;
 }
 
-export default async (request) => {
-  if (request.method === "OPTIONS") {
-    return new Response(null, {
-      status: 204,
-      headers
-    });
+body {
+  margin: 0;
+  background: #0b1020;
+  color: #fff;
+  font-family: Arial, sans-serif;
+}
+
+header {
+  height: 75px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  border-bottom: 1px solid #27334d;
+  background: #10182b;
+}
+
+.logo {
+  font-size: 25px;
+  font-weight: bold;
+  color: #83a4ff;
+}
+
+.clear {
+  background: #26334e;
+  color: white;
+  border: 0;
+  padding: 10px 13px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.container {
+  max-width: 850px;
+  margin: auto;
+  padding: 18px;
+}
+
+.welcome {
+  text-align: center;
+  padding: 22px 5px;
+}
+
+.welcome h2 {
+  color: #91aaff;
+  margin-bottom: 8px;
+}
+
+.welcome p {
+  color: #9caac5;
+  font-size: 14px;
+}
+
+#chat {
+  height: calc(100dvh - 245px);
+  min-height: 300px;
+  overflow-y: auto;
+  padding: 12px;
+  border: 1px solid #26344f;
+  border-radius: 15px;
+  background: #111a2d;
+}
+
+.message {
+  max-width: 88%;
+  padding: 13px 15px;
+  margin-bottom: 13px;
+  border-radius: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+
+.user {
+  background: #294477;
+  margin-left: auto;
+}
+
+.bot {
+  background: #202d46;
+  margin-right: auto;
+}
+
+.input-area {
+  display: flex;
+  gap: 9px;
+  margin-top: 13px;
+}
+
+#message {
+  flex: 1;
+  min-width: 0;
+  padding: 15px;
+  border-radius: 12px;
+  background: #17233b;
+  border: 1px solid #354565;
+  color: white;
+  outline: none;
+  font-size: 15px;
+}
+
+#send {
+  border: none;
+  padding: 0 20px;
+  border-radius: 12px;
+  background: #547bf0;
+  color: white;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+#send:disabled {
+  opacity: 0.5;
+}
+
+.status {
+  text-align: center;
+  color: #8798b8;
+  font-size: 12px;
+  padding: 10px;
+}
+
+@media(max-width: 500px) {
+  header {
+    padding: 0 14px;
   }
 
-  if (request.method !== "POST") {
-    return new Response(
-      JSON.stringify({ error: "Only POST requests are allowed." }),
-      { status: 405, headers }
-    );
+  .logo {
+    font-size: 22px;
   }
+
+  .container {
+    padding: 12px;
+  }
+
+  .message {
+    max-width: 94%;
+  }
+
+  #send {
+    padding: 0 15px;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <div class="logo">✦ ASTRA AI</div>
+  <button class="clear" onclick="clearChat()">
+    Yeni söhbət
+  </button>
+</header>
+
+<main class="container">
+
+  <div class="welcome">
+    <h2>Salam! Mən ASTRA AI-yam.</h2>
+    <p>Sənin ağıllı və çoxdilli AI köməkçin.</p>
+  </div>
+
+  <div id="chat">
+    <div class="message bot">
+      Salam! Mən ASTRA AI. Mənə istənilən sualı verə bilərsən.
+    </div>
+  </div>
+
+  <div class="input-area">
+    <input
+      id="message"
+      type="text"
+      placeholder="ASTRA AI-yə mesaj yaz..."
+      autocomplete="off"
+    >
+
+    <button id="send" onclick="sendMessage()">
+      Göndər
+    </button>
+  </div>
+
+  <div class="status" id="status">
+    ASTRA AI hazırdır
+  </div>
+
+</main>
+
+<script>
+const chat = document.getElementById("chat");
+const input = document.getElementById("message");
+const sendButton = document.getElementById("send");
+const statusText = document.getElementById("status");
+
+let history = [];
+let busy = false;
+
+function addMessage(text, type) {
+  const div = document.createElement("div");
+  div.className = "message " + type;
+  div.textContent = text;
+
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+
+  return div;
+}
+
+async function sendMessage() {
+  const message = input.value.trim();
+
+  if (!message || busy) return;
+
+  addMessage(message, "user");
+  input.value = "";
+
+  busy = true;
+  sendButton.disabled = true;
+  statusText.textContent = "ASTRA AI cavab hazırlayır...";
+
+  const loading = addMessage("Düşünürəm...", "bot");
 
   try {
-    const apiKey = process.env.GEMINI_API_KEY;
-
-    if (!apiKey) {
-      return new Response(
-        JSON.stringify({
-          error: "GEMINI_API_KEY is missing in Netlify."
-        }),
-        { status: 500, headers }
-      );
-    }
-
-    const body = await request.json();
-
-    if (
-      typeof body.message !== "string" ||
-      !body.message.trim()
-    ) {
-      return new Response(
-        JSON.stringify({ error: "Please enter a message." }),
-        { status: 400, headers }
-      );
-    }
-
-    if (body.message.length > 30000) {
-      return new Response(
-        JSON.stringify({ error: "Message is too long." }),
-        { status: 400, headers }
-      );
-    }
-
-    const history = Array.isArray(body.history)
-      ? body.history
-      : [];
-
-    const contents = [];
-
-    for (const item of history.slice(-16)) {
-      if (
-        item &&
-        ["user", "model"].includes(item.role) &&
-        typeof item.text === "string" &&
-        item.text.trim()
-      ) {
-        contents.push({
-          role: item.role,
-          parts: [{ text: item.text.slice(0, 10000) }]
-        });
+    const response = await fetch(
+      "/.netlify/functions/chat",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          message: message,
+          history: history
+        })
       }
-    }
-
-    contents.push({
-      role: "user",
-      parts: [{ text: body.message.trim() }]
-    });
-
-    // Primary model
-    let response;
-
-    try {
-      response = await callGemini(
-        "gemini-3.8-flash",
-        apiKey,
-        contents
-      );
-    } catch (error) {
-      throw new Error("Could not connect to Gemini API.");
-    }
-
-    // Alternative model if primary is overloaded
-    if (response.status === 503) {
-      response = await callGemini(
-        "gemini-3.6-flash",
-        apiKey,
-        contents
-      );
-    }
+    );
 
     const data = await response.json();
 
-    if (!response.ok) {
+    if (!response.ok || !data.success) {
       throw new Error(
-        data.error?.message ||
-        `Gemini API error: ${response.status}`
+        data.error || "Server error: " + response.status
       );
     }
 
-    const answer = (
-      data.candidates?.[0]?.content?.parts || []
-    )
-      .map(part => part.text || "")
-      .join("")
-      .trim();
+    loading.textContent = data.answer;
 
-    if (!answer) {
-      throw new Error("The AI returned an empty response.");
-    }
-
-    return new Response(
-      JSON.stringify({
-        success: true,
-        answer,
-        model: data.modelVersion || "Gemini"
-      }),
-      { status: 200, headers }
+    history.push(
+      { role: "user", text: message },
+      { role: "model", text: data.answer }
     );
+
+    history = history.slice(-16);
+
+    statusText.textContent = "ASTRA AI hazırdır";
 
   } catch (error) {
-    return new Response(
-      JSON.stringify({
-        success: false,
-        error: error.message || "Unknown server error."
-      }),
-      { status: 500, headers }
-    );
+    loading.textContent = "Xəta: " + error.message;
+    statusText.textContent = "Bağlantı xətası";
+  } finally {
+    busy = false;
+    sendButton.disabled = false;
+    input.focus();
+    chat.scrollTop = chat.scrollHeight;
   }
-};
+}
+
+function clearChat() {
+  if (busy) return;
+
+  history = [];
+
+  chat.innerHTML = "";
+
+  addMessage(
+    "Yeni söhbət başladı. Mənə necə kömək edə bilərəm?",
+    "bot"
+  );
+
+  statusText.textContent = "Yeni söhbət hazırdır";
+}
+
+input.addEventListener("keydown", function(event) {
+  if (event.key === "Enter") {
+    sendMessage();
+  }
+});
+</script>
+
+</body>
+</html>

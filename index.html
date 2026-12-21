@@ -15,12 +15,16 @@ body{
  display:flex;flex-direction:column
 }
 header{
- padding:17px 20px;border-bottom:1px solid #263047;
+ padding:16px 20px;border-bottom:1px solid #263047;
  display:flex;justify-content:space-between;align-items:center
 }
 .logo{font-size:25px;font-weight:bold;letter-spacing:2px;color:#8ebcff}
 .sub{font-size:11px;color:#8d9bb4;margin-top:4px}
-#newChat{background:#1d2b43;color:white;border:0;padding:10px 13px;border-radius:10px}
+button{cursor:pointer;font-family:inherit}
+#newChat{
+ background:#1d2b43;color:white;border:0;
+ padding:10px 13px;border-radius:10px
+}
 .modes{
  display:flex;gap:8px;padding:13px;overflow-x:auto;
  border-bottom:1px solid #263047
@@ -44,9 +48,8 @@ main{
 }
 .user{align-self:flex-end;background:#1c4f91}
 .bot{align-self:flex-start;background:#172338;border:1px solid #2a3b56}
-.bot img{max-width:100%;border-radius:12px;margin-top:10px}
-.bot a{color:#9bc5ff}
-#fileName{font-size:12px;color:#a8caff;padding:5px}
+.bot img{display:block;max-width:100%;height:auto;border-radius:12px;margin-top:12px}
+.error{border-color:#a94452;color:#ffd5d9}
 .composer{
  position:sticky;bottom:0;background:#080d19;
  padding:12px 14px 18px;border-top:1px solid #263047
@@ -55,15 +58,18 @@ main{
  max-width:850px;margin:auto;display:flex;gap:8px;align-items:center
 }
 textarea{
- flex:1;resize:none;min-height:50px;max-height:140px;
+ flex:1;resize:vertical;min-height:50px;max-height:140px;
  background:#142035;color:white;border:1px solid #354764;
- border-radius:13px;padding:14px;font-size:15px;outline:none
+ border-radius:13px;padding:14px;font-size:15px;outline:none;
+ min-width:0
 }
 .action{
  background:#1c2c46;color:white;border:1px solid #354764;
  border-radius:12px;padding:12px;font-size:16px
 }
 #send{background:#2767bd;border:0;padding:14px 18px}
+#send:disabled{opacity:.5;cursor:not-allowed}
+#fileName{font-size:12px;color:#a8caff;padding:7px}
 #status{text-align:center;color:#9aabc5;font-size:12px;padding:8px}
 #fileInput{display:none}
 #speak{display:none;margin-top:8px}
@@ -71,11 +77,14 @@ textarea{
  main{padding:12px}
  .message{max-width:96%}
  header{padding:14px}
+ .inputrow{gap:5px}
+ .action{padding:10px}
 }
 </style>
 </head>
 
 <body>
+
 <header>
  <div>
   <div class="logo">ASTRA AI</div>
@@ -104,7 +113,7 @@ textarea{
 <div class="composer">
  <div class="inputrow">
   <button class="action" id="upload" title="PDF yüklə">📎</button>
-  <input id="fileInput" type="file" accept="application/pdf">
+  <input id="fileInput" type="file" accept=".pdf,application/pdf">
   <button class="action" id="mic" title="Danış">🎤</button>
   <textarea id="message" placeholder="ASTRA-ya mesaj yaz..." rows="1"></textarea>
   <button class="action" id="send">➤</button>
@@ -115,202 +124,274 @@ textarea{
 </div>
 
 <script>
+"use strict";
+
+const API_ENDPOINT = "/.netlify/functions/chat";
+const PDF_MAX_SIZE = 4 * 1024 * 1024;
+
 const messages = document.getElementById("messages");
 const welcome = document.getElementById("welcome");
 const input = document.getElementById("message");
 const statusBox = document.getElementById("status");
 const fileInput = document.getElementById("fileInput");
 const fileName = document.getElementById("fileName");
+const sendButton = document.getElementById("send");
 const speakButton = document.getElementById("speak");
 
 let mode = "chat";
 let history = [];
 let selectedFile = null;
 let lastAnswer = "";
+let busy = false;
+let recognition = null;
 
-document.querySelectorAll(".mode").forEach(button => {
- button.addEventListener("click", () => {
-  document.querySelectorAll(".mode").forEach(b => b.classList.remove("active"));
-  button.classList.add("active");
-  mode = button.dataset.mode;
-
-  const placeholders = {
-   chat:"ASTRA-ya mesaj yaz...",
-   translate:"Tərcümə ediləcək mətni yaz...",
-   write:"Hansı mətni hazırlayaq?",
-   image:"Yaratmaq istədiyin şəkli təsvir et...",
-   document:"PDF haqqında sualını yaz...",
-   voice:"Danışmaq və ya mesaj yazmaq üçün hazırdır..."
-  };
-
-  input.placeholder = placeholders[mode];
-  statusBox.textContent = mode.toUpperCase() + " rejimi aktivdir";
- });
-});
+function setStatus(text) {
+ statusBox.textContent = text;
+}
 
 function addMessage(text, type, image = null) {
  welcome.style.display = "none";
 
  const div = document.createElement("div");
  div.className = "message " + type;
- div.textContent = text;
+ div.textContent = text || "";
 
  if (image) {
   const img = document.createElement("img");
   img.src = image;
   img.alt = "ASTRA AI tərəfindən yaradılmış şəkil";
-  div.appendChild(document.createElement("br"));
   div.appendChild(img);
  }
 
  messages.appendChild(div);
- window.scrollTo(0, document.body.scrollHeight);
+ div.scrollIntoView({behavior:"smooth",block:"end"});
  return div;
 }
 
+function readFileBase64(file) {
+ return new Promise((resolve,reject) => {
+  const reader = new FileReader();
+
+  reader.onload = () => {
+   const result = String(reader.result || "");
+   const comma = result.indexOf(",");
+
+   if (comma < 0) {
+    reject(new Error("PDF faylı oxuna bilmədi."));
+    return;
+   }
+
+   resolve(result.slice(comma + 1));
+  };
+
+  reader.onerror = () => reject(new Error("PDF oxunarkən xəta baş verdi."));
+  reader.readAsDataURL(file);
+ });
+}
+
+function setMode(newMode) {
+ mode = newMode;
+
+ document.querySelectorAll(".mode").forEach(button => {
+  button.classList.toggle("active",button.dataset.mode === mode);
+ });
+
+ const placeholders = {
+  chat:"ASTRA-ya mesaj yaz...",
+  translate:"Tərcümə ediləcək mətni yaz...",
+  write:"Hansı mətni hazırlayaq?",
+  image:"Yaratmaq istədiyin şəkli təsvir et...",
+  document:"PDF haqqında sualını yaz...",
+  voice:"Danışmaq və ya mesaj yazmaq üçün hazırdır..."
+ };
+
+ input.placeholder = placeholders[mode];
+ setStatus(mode.toUpperCase() + " rejimi aktivdir");
+}
+
+document.querySelectorAll(".mode").forEach(button => {
+ button.addEventListener("click",() => {
+  if (busy) return;
+  setMode(button.dataset.mode);
+ });
+});
+
 async function sendMessage() {
+ if (busy) return;
+
  const message = input.value.trim();
 
  if (!message && !selectedFile) return;
 
- const currentMode = selectedFile ? "document" : mode;
-
- if (selectedFile && mode === "image") {
-  statusBox.textContent = "PDF yükləmək üçün Document rejimini seç.";
+ if (mode === "image" && selectedFile) {
+  setStatus("Şəkil rejimində PDF göndərmək mümkün deyil.");
   return;
  }
 
- addMessage(
-  message || "Yüklənmiş PDF sənədini təhlil et.",
-  "user"
- );
+ if (mode === "document" && !selectedFile && !message) {
+  setStatus("Əvvəlcə PDF seç və ya sualını yaz.");
+  return;
+ }
+
+ const requestMode = selectedFile
+  ? "document"
+  : (mode === "voice" ? "chat" : mode);
+
+ const displayedMessage = message ||
+  "Yüklənmiş PDF sənədini təhlil et.";
+
+ addMessage(displayedMessage,"user");
 
  input.value = "";
- statusBox.textContent = "ASTRA düşünür...";
  speakButton.style.display = "none";
+ busy = true;
+ sendButton.disabled = true;
+ setStatus("ASTRA AI cavab hazırlayır...");
 
- const loading = addMessage("Cavab hazırlanır...", "bot");
+ const loading = addMessage("Cavab hazırlanır...","bot");
 
  try {
   let documentData = null;
 
   if (selectedFile) {
    const base64 = await readFileBase64(selectedFile);
+
    documentData = {
-    mimeType: "application/pdf",
-    data: base64
+    mimeType:"application/pdf",
+    data:base64
    };
   }
 
-  const response = await fetch("/.netlify/functions/chat", {
-   method: "POST",
-   headers: {"Content-Type":"application/json"},
-   body: JSON.stringify({
-    mode: currentMode,
-    message,
-    history,
-    document: documentData
-   })
+  const payload = {
+   mode:requestMode,
+   message,
+   history,
+   document:documentData
+  };
+
+  const response = await fetch(API_ENDPOINT,{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify(payload)
   });
 
-  const data = await response.json();
-  loading.remove();
+  const raw = await response.text();
+
+  let data;
+
+  try {
+   data = JSON.parse(raw);
+  } catch {
+   throw new Error(
+    "Server JSON əvəzinə HTML və ya başqa cavab qaytardı. HTTP " +
+    response.status + ". Netlify Function deploy və ünvanını yoxla."
+   );
+  }
 
   if (!response.ok || !data.success) {
-   throw new Error(data.error || "Server xətası: " + response.status);
-  }
-
-  const answer = data.answer || "Cavab alınmadı.";
-  addMessage(answer, "bot", data.image || null);
-
-  lastAnswer = answer;
-  speakButton.style.display = "inline-block";
-
-  if (currentMode !== "image") {
-   history.push(
-    {role:"user",text:message || "PDF sənədini təhlil et."},
-    {role:"model",text:answer}
+   throw new Error(
+    data.error || "Server xətası. HTTP " + response.status
    );
-   history = history.slice(-16);
   }
 
-  statusBox.textContent = "ASTRA AI hazırdır";
+  loading.remove();
+
+  if (requestMode === "image" && data.image) {
+   addMessage(data.answer || "Şəkil yaradıldı.","bot",data.image);
+  } else {
+   addMessage(data.answer || "Cavab boşdur.","bot");
+  }
+
+  lastAnswer = data.answer || "";
+  speakButton.style.display = lastAnswer ? "inline-block" : "none";
+
+  if (requestMode !== "image") {
+   history.push(
+    {role:"user",text:displayedMessage},
+    {role:"model",text:lastAnswer}
+   );
+   history = history.slice(-12);
+  }
+
+  setStatus("ASTRA AI hazırdır");
 
  } catch (error) {
-  loading.textContent = "Xəta: " + error.message;
-  statusBox.textContent = "Sorğu uğursuz oldu";
+  loading.remove();
+  addMessage("Xəta: " + error.message,"bot error");
+  setStatus("Sorğu tamamlanmadı");
+  console.error("ASTRA request error:",error);
+
+ } finally {
+  selectedFile = null;
+  fileInput.value = "";
+  fileName.textContent = "";
+  busy = false;
+  sendButton.disabled = false;
  }
-
- selectedFile = null;
- fileInput.value = "";
- fileName.textContent = "";
 }
 
-function readFileBase64(file) {
- return new Promise((resolve, reject) => {
-  const reader = new FileReader();
-  reader.onload = () => resolve(reader.result.split(",")[1]);
-  reader.onerror = () => reject(new Error("PDF oxunmadı."));
-  reader.readAsDataURL(file);
- });
+sendButton.addEventListener("click",sendMessage);
 
-}
-
-document.getElementById("send").addEventListener("click", sendMessage);
-
-input.addEventListener("keydown", event => {
+input.addEventListener("keydown",event => {
  if (event.key === "Enter" && !event.shiftKey) {
   event.preventDefault();
   sendMessage();
  }
 });
 
-document.getElementById("newChat").addEventListener("click", () => {
+document.getElementById("newChat").addEventListener("click",() => {
+ if (busy) return;
+
  messages.innerHTML = "";
  history = [];
  selectedFile = null;
  fileInput.value = "";
  fileName.textContent = "";
- welcome.style.display = "block";
+ input.value = "";
+ lastAnswer = "";
  speakButton.style.display = "none";
- statusBox.textContent = "Yeni söhbət başladı";
+ welcome.style.display = "block";
+ setStatus("Yeni söhbət başladı");
 });
 
-document.getElementById("upload").addEventListener("click", () => {
- fileInput.click();
+document.getElementById("upload").addEventListener("click",() => {
+ if (!busy) fileInput.click();
 });
 
-fileInput.addEventListener("change", () => {
+fileInput.addEventListener("change",() => {
  const file = fileInput.files[0];
  if (!file) return;
 
- if (file.type !== "application/pdf" || file.size > 15 * 1024 * 1024) {
-  statusBox.textContent = "Yalnız 15 MB-dan kiçik PDF faylı seç.";
+ if (
+  file.type !== "application/pdf" ||
+  file.size > PDF_MAX_SIZE
+ ) {
+  setStatus("Yalnız 4 MB-dan kiçik PDF faylı qəbul edilir.");
   fileInput.value = "";
+  selectedFile = null;
+  fileName.textContent = "";
   return;
  }
 
  selectedFile = file;
+ setMode("document");
  fileName.textContent = "📄 " + file.name;
- statusBox.textContent = "PDF yükləndi. Sualını yaz və göndər.";
+ setStatus("PDF seçildi. Sualını yaz və göndər.");
 });
 
 
-// VOICE INPUT: browser speech recognition
-let recognition = null;
-
+// VOICE INPUT
 const SpeechRecognition =
  window.SpeechRecognition || window.webkitSpeechRecognition;
 
-document.getElementById("mic").addEventListener("click", () => {
+document.getElementById("mic").addEventListener("click",() => {
  if (!SpeechRecognition) {
-  statusBox.textContent = "Bu brauzer səs tanımanı dəstəkləmir.";
+  setStatus("Bu brauzer səs tanımanı dəstəkləmir.");
   return;
  }
 
  if (recognition) {
   recognition.stop();
-  recognition = null;
   return;
  }
 
@@ -319,17 +400,15 @@ document.getElementById("mic").addEventListener("click", () => {
  recognition.interimResults = false;
  recognition.continuous = false;
 
- recognition.onstart = () => {
-  statusBox.textContent = "Dinləyirəm... danış.";
- };
+ recognition.onstart = () => setStatus("Dinləyirəm... danış.");
 
  recognition.onresult = event => {
   input.value = event.results[0][0].transcript;
-  statusBox.textContent = "Səs mətnə çevrildi.";
+  setStatus("Səs mətnə çevrildi. Göndər düyməsinə bas.");
  };
 
- recognition.onerror = () => {
-  statusBox.textContent = "Mikrofon xətası və ya icazə verilməyib.";
+ recognition.onerror = event => {
+  setStatus("Mikrofon xətası: " + event.error);
  };
 
  recognition.onend = () => {
@@ -340,10 +419,10 @@ document.getElementById("mic").addEventListener("click", () => {
 });
 
 
-// VOICE OUTPUT: browser text-to-speech
-speakButton.addEventListener("click", () => {
+// VOICE OUTPUT
+speakButton.addEventListener("click",() => {
  if (!("speechSynthesis" in window)) {
-  statusBox.textContent = "Səsli cavab bu brauzerdə dəstəklənmir.";
+  setStatus("Səsli cavab bu brauzerdə dəstəklənmir.");
   return;
  }
 
@@ -354,6 +433,7 @@ speakButton.addEventListener("click", () => {
  utterance.rate = 0.95;
  utterance.pitch = 0.9;
 
+ utterance.onerror = () => setStatus("Səs səsləndirmə xətası.");
  speechSynthesis.speak(utterance);
 });
 

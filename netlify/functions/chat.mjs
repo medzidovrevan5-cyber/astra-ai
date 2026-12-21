@@ -1,3 +1,4 @@
+
 const HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
   "Access-Control-Allow-Origin": "*",
@@ -7,13 +8,20 @@ const HEADERS = {
 
 const API_URL = "https://generativelanguage.googleapis.com/v1beta";
 
+// Əsas və alternativ mətn modelləri
 const TEXT_MODELS = [
   "gemini-3.8-flash",
   "gemini-3.5-flash-lite"
 ];
 
+// Şəkil modeli
 const IMAGE_MODEL = "gemini-3.1-flash-image";
+
 const TIMEOUT_MS = 25000;
+
+const RETRYABLE_STATUSES = [
+  404, 429, 500, 502, 503, 504
+];
 
 const INSTRUCTIONS = {
   chat: `You are ASTRA AI, a helpful, accurate multilingual AI assistant.
@@ -56,10 +64,9 @@ function parseJson(value) {
 async function fetchWithTimeout(url, options) {
   const controller = new AbortController();
 
-  const timer = setTimeout(
-    () => controller.abort(),
-    TIMEOUT_MS
-  );
+  const timer = setTimeout(() => {
+    controller.abort();
+  }, TIMEOUT_MS);
 
   try {
     return await fetch(url, {
@@ -98,12 +105,15 @@ async function geminiRequest(model, payload, apiKey) {
   }
 
   if (!data) {
-    throw new Error("Gemini API düzgün JSON qaytarmadı.");
+    throw new Error(
+      "Gemini API düzgün JSON qaytarmadı."
+    );
   }
 
   return data;
 }
 
+// MƏTN YARATMA VƏ ALTERNATİV MODELƏ KEÇİD
 async function generateText(payload, apiKey) {
   let lastError;
 
@@ -115,21 +125,36 @@ async function generateText(payload, apiKey) {
         apiKey
       );
 
-      return { result, model };
+      return {
+        result,
+        model
+      };
 
     } catch (error) {
       lastError = error;
 
-      // Yalnız model tapılmadıqda növbəti modelə keç.
-      if (error.status !== 404) {
+      const canTryNext =
+        error.name === "AbortError" ||
+        error instanceof TypeError ||
+        RETRYABLE_STATUSES.includes(error.status);
+
+      console.error(
+        `ASTRA model xətası (${model}):`,
+        error.message
+      );
+
+      if (!canTryNext) {
         throw error;
       }
     }
   }
 
-  throw lastError || new Error("Gemini modeli tapılmadı.");
+  throw lastError || new Error(
+    "Heç bir Gemini modeli cavab vermədi."
+  );
 }
 
+// ŞƏKİL YARATMA
 async function generateImage(prompt, apiKey) {
   const res = await fetchWithTimeout(
     `${API_URL}/interactions`,
@@ -137,11 +162,17 @@ async function generateImage(prompt, apiKey) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-goog-api-key": apiKey
+        "x-goog-api-key": apiKey,
+        "Api-Revision": "2026-05-20"
       },
       body: JSON.stringify({
         model: IMAGE_MODEL,
-        input: prompt
+        input: [
+          {
+            type: "text",
+            text: prompt
+          }
+        ]
       })
     }
   );
@@ -159,22 +190,32 @@ async function generateImage(prompt, apiKey) {
     throw error;
   }
 
-  const outputImage = data?.output_image;
+  if (!data) {
+    throw new Error(
+      "Şəkil API düzgün JSON qaytarmadı."
+    );
+  }
+
+  // Əsas şəkil nəticəsi
+  const outputImage = data.output_image;
 
   if (outputImage?.data) {
     return {
-      image: `data:${outputImage.mime_type || "image/png"};base64,${outputImage.data}`,
+      image:
+        `data:${outputImage.mime_type || "image/png"};base64,${outputImage.data}`,
       answer: data.output_text || "Şəkil yaradıldı."
     };
   }
 
-  const steps = data?.steps || [];
+  // Alternativ olaraq addımlardan şəkli tap
+  const steps = data.steps || [];
 
   for (const step of steps) {
     for (const item of step.content || []) {
       if (item.type === "image" && item.data) {
         return {
-          image: `data:${item.mime_type || "image/png"};base64,${item.data}`,
+          image:
+            `data:${item.mime_type || "image/png"};base64,${item.data}`,
           answer: data.output_text || "Şəkil yaradıldı."
         };
       }
@@ -182,11 +223,14 @@ async function generateImage(prompt, apiKey) {
   }
 
   throw new Error(
-    data?.output_text || "Model şəkil qaytarmadı."
+    data.output_text || "Model şəkil qaytarmadı."
   );
 }
 
+// ƏSAS NETLIFY FUNCTION
 export const handler = async (event) => {
+
+  // CORS
   if (event.httpMethod === "OPTIONS") {
     return {
       statusCode: 204,
@@ -195,6 +239,7 @@ export const handler = async (event) => {
     };
   }
 
+  // Yalnız POST
   if (event.httpMethod !== "POST") {
     return response(405, {
       success: false,
@@ -203,6 +248,7 @@ export const handler = async (event) => {
   }
 
   try {
+    // API AÇARI
     const apiKey = process.env.GEMINI_API_KEY;
 
     if (!apiKey) {
@@ -212,6 +258,7 @@ export const handler = async (event) => {
       });
     }
 
+    // GƏLƏN MƏLUMATLAR
     const body = parseJson(event.body || "");
 
     if (!body || typeof body !== "object") {
@@ -221,11 +268,14 @@ export const handler = async (event) => {
       });
     }
 
-    const mode = String(body.mode || "chat").toLowerCase();
+    const mode = String(
+      body.mode || "chat"
+    ).toLowerCase();
 
-    const message = typeof body.message === "string"
-      ? body.message.trim()
-      : "";
+    const message =
+      typeof body.message === "string"
+        ? body.message.trim()
+        : "";
 
     const history = Array.isArray(body.history)
       ? body.history
@@ -256,7 +306,7 @@ export const handler = async (event) => {
       });
     }
 
-    // ŞƏKİL YARATMA
+    // ŞƏKİL REJİMİ
     if (mode === "image") {
       if (!message) {
         return response(400, {
@@ -280,9 +330,8 @@ export const handler = async (event) => {
     }
 
     // SƏS REJİMİ
-    const activeMode = mode === "voice"
-      ? "chat"
-      : mode;
+    const activeMode =
+      mode === "voice" ? "chat" : mode;
 
     // PDF YOXLAMASI
     if (document) {
@@ -315,16 +364,22 @@ export const handler = async (event) => {
       )
       .map(item => ({
         role: item.role,
-        parts: [{
-          text: item.text.slice(0, 12000)
-        }]
+        parts: [
+          {
+            text: item.text.slice(0, 12000)
+          }
+        ]
       }));
 
-    // İSTİFADƏÇİNİN YENİ MESAJI
-    const currentParts = [{
-      text: message || "Yüklənmiş PDF sənədini təhlil et."
-    }];
+    // YENİ İSTİFADƏÇİ MESAJI
+    const currentParts = [
+      {
+        text: message ||
+          "Yüklənmiş PDF sənədini təhlil et."
+      }
+    ];
 
+    // PDF MƏLUMATI
     if (document) {
       currentParts.push({
         inlineData: {
@@ -339,29 +394,38 @@ export const handler = async (event) => {
       parts: currentParts
     });
 
+    // GEMINI SORĞUSU
     const payload = {
       systemInstruction: {
-        parts: [{
-          text: INSTRUCTIONS[activeMode]
-        }]
+        parts: [
+          {
+            text: INSTRUCTIONS[activeMode]
+          }
+        ]
       },
+
       contents,
+
       generationConfig: {
         temperature: 0.7,
         maxOutputTokens: 4096
       }
     };
 
+    // MODELİ İŞƏ SAL
     const generated = await generateText(
       payload,
       apiKey
     );
 
+    // CAVABI OXU
     const answerParts =
       generated.result.candidates?.[0]?.content?.parts || [];
 
     const answer = answerParts
-      .filter(part => typeof part.text === "string")
+      .filter(part =>
+        typeof part.text === "string"
+      )
       .map(part => part.text)
       .join("\n")
       .trim();
@@ -373,6 +437,7 @@ export const handler = async (event) => {
       });
     }
 
+    // UĞURLU CAVAB
     return response(200, {
       success: true,
       mode,
@@ -381,7 +446,10 @@ export const handler = async (event) => {
     });
 
   } catch (error) {
-    console.error("ASTRA AI ERROR:", error);
+    console.error(
+      "ASTRA AI ERROR:",
+      error
+    );
 
     if (error.name === "AbortError") {
       return response(504, {
@@ -392,7 +460,8 @@ export const handler = async (event) => {
 
     return response(error.status || 500, {
       success: false,
-      error: error.message || "Naməlum server xətası.",
+      error: error.message ||
+        "Naməlum server xətası.",
       apiStatus: error.status || null
     });
   }

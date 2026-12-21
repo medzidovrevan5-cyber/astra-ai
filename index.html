@@ -1,0 +1,84 @@
+
+<!DOCTYPE html>
+<html lang="az">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#101426">
+<title>Astra AI</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101426;color:white;font-family:Arial,sans-serif}
+header{padding:22px 18px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #292e48}
+.logo{background:linear-gradient(135deg,#7868ff,#4036a8);padding:12px;border-radius:15px;font-size:22px}
+h2{margin:0;font-size:21px;letter-spacing:2px}
+main{padding:20px;max-width:650px;margin:auto}
+.hero{padding:24px;border-radius:22px;background:linear-gradient(135deg,#302b65,#1a2441);margin-bottom:25px}
+.hero h1{font-size:26px;margin:0 0 10px}
+.hero p{color:#c4c5e0;line-height:1.5}
+h3{font-size:14px;letter-spacing:1.5px;color:#aeb4d0}
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tool{background:#1b2138;border:1px solid #303956;padding:17px 12px;border-radius:16px;color:white;text-align:left;font-size:15px;cursor:pointer}
+.tool span{display:block;font-size:25px;margin-bottom:10px}
+.tool.active{border-color:#897aff;background:#29264e}
+.chat{margin-top:24px;background:#1b2138;padding:17px;border-radius:18px}
+textarea{width:100%;background:#101426;color:white;border:1px solid #39415e;border-radius:12px;padding:14px;min-height:100px;font-size:16px;resize:vertical}
+button.send{width:100%;background:#7868f7;color:white;border:0;border-radius:12px;padding:15px;margin-top:12px;font-size:16px;font-weight:bold}
+.answer{white-space:pre-wrap;line-height:1.6;margin-top:15px;color:#ddd}
+footer{text-align:center;color:#858ba5;font-size:12px;padding:25px}
+</style>
+</head>
+<body>
+<header>
+<div class="logo">✦</div>
+<h2>ASTRA AI</h2>
+</header>
+<main>
+<section class="hero">
+<h1>Süni intellekt. Bir məkanda.</h1>
+<p>Sual ver, tərcümə et, mətn yaz və məlumatlarını analiz et.</p>
+</section>
+<h3>AI ALƏTLƏRİ</h3>
+<div class="tools">
+<button class="tool active" onclick="choose('chat',this)"><span>💬</span>AI Chat</button>
+<button class="tool" onclick="choose('translate',this)"><span>🌐</span>Tərcümə</button>
+<button class="tool" onclick="choose('write',this)"><span>✍️</span>AI Writer</button>
+<button class="tool" onclick="choose('vision',this)"><span>🖼️</span>Şəkil analizi</button>
+<button class="tool" onclick="choose('document',this)"><span>📄</span>Sənəd analizi</button>
+<button class="tool" onclick="choose('voice',this)"><span>🎙️</span>Voice AI</button>
+</div>
+<section class="chat">
+<h3 id="modeTitle">AI CHAT</h3>
+<textarea id="question" placeholder="Mesajını buraya yaz..."></textarea>
+<button class="send" onclick="sendMessage()">✦ Göndər</button>
+<div class="answer" id="answer">Salam! Mən Astra AI-yam. Sənə necə kömək edə bilərəm?</div>
+</section>
+</main>
+<footer>ASTRA AI · Your intelligent universe</footer>
+<script>
+let mode="chat";
+function choose(value,button){
+mode=value;
+document.querySelectorAll(".tool").forEach(x=>x.classList.remove("active"));
+button.classList.add("active");
+document.getElementById("modeTitle").innerText=value.toUpperCase();
+const hints={
+chat:"Mesajını buraya yaz...",
+translate:"Tərcümə ediləcək mətni yaz...",
+write:"Yaratmaq istədiyin mətni təsvir et...",
+vision:"Şəkil analizi üçün növbəti versiyada şəkil yükləyəcəyik...",
+document:"Sənəd analizi üçün növbəti versiyada PDF yükləyəcəyik...",
+voice:"Səsli AI funksiyasını növbəti mərhələdə aktivləşdirəcəyik..."
+};
+document.getElementById("question").placeholder=hints[value];
+}
+function sendMessage(){
+const q=document.getElementById("question").value.trim();
+if(!q){alert("Zəhmət olmasa mesaj yaz.");return;}
+document.getElementById("answer").innerText=
+"Mesajın qəbul edildi:\n"+q+
+"\n\nAstra AI mühərriki hələ serverə qoşulmayıb. Növbəti mərhələdə real AI bağlantısı yaradacağıq.";
+}
+</script>
+</body>
+</html>

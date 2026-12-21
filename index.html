@@ -1,303 +1,362 @@
+
 <!DOCTYPE html>
 <html lang="az">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
+<meta name="theme-color" content="#080d19">
 <title>ASTRA AI</title>
 
 <style>
-* {
-  box-sizing: border-box;
+*{box-sizing:border-box}
+body{
+ margin:0;background:#080d19;color:#f4f6ff;
+ font-family:Arial,sans-serif;min-height:100vh;
+ display:flex;flex-direction:column
 }
-
-body {
-  margin: 0;
-  background: #0b1020;
-  color: #fff;
-  font-family: Arial, sans-serif;
+header{
+ padding:17px 20px;border-bottom:1px solid #263047;
+ display:flex;justify-content:space-between;align-items:center
 }
-
-header {
-  height: 75px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 20px;
-  border-bottom: 1px solid #27334d;
-  background: #10182b;
+.logo{font-size:25px;font-weight:bold;letter-spacing:2px;color:#8ebcff}
+.sub{font-size:11px;color:#8d9bb4;margin-top:4px}
+#newChat{background:#1d2b43;color:white;border:0;padding:10px 13px;border-radius:10px}
+.modes{
+ display:flex;gap:8px;padding:13px;overflow-x:auto;
+ border-bottom:1px solid #263047
 }
-
-.logo {
-  font-size: 25px;
-  font-weight: bold;
-  color: #83a4ff;
+.mode{
+ flex-shrink:0;padding:10px 13px;border-radius:20px;
+ border:1px solid #34415a;background:#121c2e;color:#dce5f8
 }
-
-.clear {
-  background: #26334e;
-  color: white;
-  border: 0;
-  padding: 10px 13px;
-  border-radius: 9px;
-  cursor: pointer;
+.mode.active{background:#2767bd;border-color:#5298ff;color:white}
+main{
+ width:100%;max-width:850px;margin:auto;flex:1;
+ padding:18px;display:flex;flex-direction:column
 }
-
-.container {
-  max-width: 850px;
-  margin: auto;
-  padding: 18px;
+#welcome{text-align:center;margin:auto;padding:35px 10px}
+#welcome h1{font-size:34px;color:#8ebcff}
+#welcome p{color:#9caac0;line-height:1.6}
+#messages{display:flex;flex-direction:column;gap:15px}
+.message{
+ max-width:90%;padding:14px 16px;border-radius:15px;
+ line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere
 }
-
-.welcome {
-  text-align: center;
-  padding: 22px 5px;
+.user{align-self:flex-end;background:#1c4f91}
+.bot{align-self:flex-start;background:#172338;border:1px solid #2a3b56}
+.bot img{max-width:100%;border-radius:12px;margin-top:10px}
+.bot a{color:#9bc5ff}
+#fileName{font-size:12px;color:#a8caff;padding:5px}
+.composer{
+ position:sticky;bottom:0;background:#080d19;
+ padding:12px 14px 18px;border-top:1px solid #263047
 }
-
-.welcome h2 {
-  color: #91aaff;
-  margin-bottom: 8px;
+.inputrow{
+ max-width:850px;margin:auto;display:flex;gap:8px;align-items:center
 }
-
-.welcome p {
-  color: #9caac5;
-  font-size: 14px;
+textarea{
+ flex:1;resize:none;min-height:50px;max-height:140px;
+ background:#142035;color:white;border:1px solid #354764;
+ border-radius:13px;padding:14px;font-size:15px;outline:none
 }
-
-#chat {
-  height: calc(100dvh - 245px);
-  min-height: 300px;
-  overflow-y: auto;
-  padding: 12px;
-  border: 1px solid #26344f;
-  border-radius: 15px;
-  background: #111a2d;
+.action{
+ background:#1c2c46;color:white;border:1px solid #354764;
+ border-radius:12px;padding:12px;font-size:16px
 }
-
-.message {
-  max-width: 88%;
-  padding: 13px 15px;
-  margin-bottom: 13px;
-  border-radius: 13px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  line-height: 1.6;
-}
-
-.user {
-  background: #294477;
-  margin-left: auto;
-}
-
-.bot {
-  background: #202d46;
-  margin-right: auto;
-}
-
-.input-area {
-  display: flex;
-  gap: 9px;
-  margin-top: 13px;
-}
-
-#message {
-  flex: 1;
-  min-width: 0;
-  padding: 15px;
-  border-radius: 12px;
-  background: #17233b;
-  border: 1px solid #354565;
-  color: white;
-  outline: none;
-  font-size: 15px;
-}
-
-#send {
-  border: none;
-  padding: 0 20px;
-  border-radius: 12px;
-  background: #547bf0;
-  color: white;
-  font-weight: bold;
-  cursor: pointer;
-}
-
-#send:disabled {
-  opacity: 0.5;
-}
-
-.status {
-  text-align: center;
-  color: #8798b8;
-  font-size: 12px;
-  padding: 10px;
-}
-
-@media(max-width: 500px) {
-  header {
-    padding: 0 14px;
-  }
-
-  .logo {
-    font-size: 22px;
-  }
-
-  .container {
-    padding: 12px;
-  }
-
-  .message {
-    max-width: 94%;
-  }
-
-  #send {
-    padding: 0 15px;
-  }
+#send{background:#2767bd;border:0;padding:14px 18px}
+#status{text-align:center;color:#9aabc5;font-size:12px;padding:8px}
+#fileInput{display:none}
+#speak{display:none;margin-top:8px}
+@media(max-width:500px){
+ main{padding:12px}
+ .message{max-width:96%}
+ header{padding:14px}
 }
 </style>
 </head>
 
 <body>
-
 <header>
-  <div class="logo">✦ ASTRA AI</div>
-  <button class="clear" onclick="clearChat()">
-    Yeni söhbət
-  </button>
+ <div>
+  <div class="logo">ASTRA AI</div>
+  <div class="sub">YOUR INTELLIGENT ASSISTANT</div>
+ </div>
+ <button id="newChat">＋ Yeni söhbət</button>
 </header>
 
-<main class="container">
+<nav class="modes">
+ <button class="mode active" data-mode="chat">💬 Chat</button>
+ <button class="mode" data-mode="translate">🌐 Translate</button>
+ <button class="mode" data-mode="write">✍️ Write</button>
+ <button class="mode" data-mode="image">🎨 Image</button>
+ <button class="mode" data-mode="document">📄 Document</button>
+ <button class="mode" data-mode="voice">🎙️ Voice</button>
+</nav>
 
-  <div class="welcome">
-    <h2>Salam! Mən ASTRA AI-yam.</h2>
-    <p>Sənin ağıllı və çoxdilli AI köməkçin.</p>
-  </div>
-
-  <div id="chat">
-    <div class="message bot">
-      Salam! Mən ASTRA AI. Mənə istənilən sualı verə bilərsən.
-    </div>
-  </div>
-
-  <div class="input-area">
-    <input
-      id="message"
-      type="text"
-      placeholder="ASTRA AI-yə mesaj yaz..."
-      autocomplete="off"
-    >
-
-    <button id="send" onclick="sendMessage()">
-      Göndər
-    </button>
-  </div>
-
-  <div class="status" id="status">
-    ASTRA AI hazırdır
-  </div>
-
+<main>
+ <section id="welcome">
+  <h1>ASTRA AI</h1>
+  <p>Salam! Mən ASTRA AI. Sənə necə kömək edə bilərəm?</p>
+ </section>
+ <section id="messages"></section>
 </main>
 
+<div class="composer">
+ <div class="inputrow">
+  <button class="action" id="upload" title="PDF yüklə">📎</button>
+  <input id="fileInput" type="file" accept="application/pdf">
+  <button class="action" id="mic" title="Danış">🎤</button>
+  <textarea id="message" placeholder="ASTRA-ya mesaj yaz..." rows="1"></textarea>
+  <button class="action" id="send">➤</button>
+ </div>
+ <div id="fileName"></div>
+ <div id="status">ASTRA AI hazırdır</div>
+ <button class="action" id="speak">🔊 Cavabı səsləndir</button>
+</div>
+
 <script>
-const chat = document.getElementById("chat");
+const messages = document.getElementById("messages");
+const welcome = document.getElementById("welcome");
 const input = document.getElementById("message");
-const sendButton = document.getElementById("send");
-const statusText = document.getElementById("status");
+const statusBox = document.getElementById("status");
+const fileInput = document.getElementById("fileInput");
+const fileName = document.getElementById("fileName");
+const speakButton = document.getElementById("speak");
 
+let mode = "chat";
 let history = [];
-let busy = false;
+let selectedFile = null;
+let lastAnswer = "";
 
-function addMessage(text, type) {
-  const div = document.createElement("div");
-  div.className = "message " + type;
-  div.textContent = text;
+document.querySelectorAll(".mode").forEach(button => {
+ button.addEventListener("click", () => {
+  document.querySelectorAll(".mode").forEach(b => b.classList.remove("active"));
+  button.classList.add("active");
+  mode = button.dataset.mode;
 
-  chat.appendChild(div);
-  chat.scrollTop = chat.scrollHeight;
+  const placeholders = {
+   chat:"ASTRA-ya mesaj yaz...",
+   translate:"Tərcümə ediləcək mətni yaz...",
+   write:"Hansı mətni hazırlayaq?",
+   image:"Yaratmaq istədiyin şəkli təsvir et...",
+   document:"PDF haqqında sualını yaz...",
+   voice:"Danışmaq və ya mesaj yazmaq üçün hazırdır..."
+  };
 
-  return div;
+  input.placeholder = placeholders[mode];
+  statusBox.textContent = mode.toUpperCase() + " rejimi aktivdir";
+ });
+});
+
+function addMessage(text, type, image = null) {
+ welcome.style.display = "none";
+
+ const div = document.createElement("div");
+ div.className = "message " + type;
+ div.textContent = text;
+
+ if (image) {
+  const img = document.createElement("img");
+  img.src = image;
+  img.alt = "ASTRA AI tərəfindən yaradılmış şəkil";
+  div.appendChild(document.createElement("br"));
+  div.appendChild(img);
+ }
+
+ messages.appendChild(div);
+ window.scrollTo(0, document.body.scrollHeight);
+ return div;
 }
 
 async function sendMessage() {
-  const message = input.value.trim();
+ const message = input.value.trim();
 
-  if (!message || busy) return;
+ if (!message && !selectedFile) return;
 
-  addMessage(message, "user");
-  input.value = "";
+ const currentMode = selectedFile ? "document" : mode;
 
-  busy = true;
-  sendButton.disabled = true;
-  statusText.textContent = "ASTRA AI cavab hazırlayır...";
+ if (selectedFile && mode === "image") {
+  statusBox.textContent = "PDF yükləmək üçün Document rejimini seç.";
+  return;
+ }
 
-  const loading = addMessage("Düşünürəm...", "bot");
+ addMessage(
+  message || "Yüklənmiş PDF sənədini təhlil et.",
+  "user"
+ );
 
-  try {
-    const response = await fetch(
-      "/.netlify/functions/chat",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          message: message,
-          history: history
-        })
-      }
-    );
+ input.value = "";
+ statusBox.textContent = "ASTRA düşünür...";
+ speakButton.style.display = "none";
 
-    const data = await response.json();
+ const loading = addMessage("Cavab hazırlanır...", "bot");
 
-    if (!response.ok || !data.success) {
-      throw new Error(
-        data.error || "Server error: " + response.status
-      );
-    }
+ try {
+  let documentData = null;
 
-    loading.textContent = data.answer;
-
-    history.push(
-      { role: "user", text: message },
-      { role: "model", text: data.answer }
-    );
-
-    history = history.slice(-16);
-
-    statusText.textContent = "ASTRA AI hazırdır";
-
-  } catch (error) {
-    loading.textContent = "Xəta: " + error.message;
-    statusText.textContent = "Bağlantı xətası";
-  } finally {
-    busy = false;
-    sendButton.disabled = false;
-    input.focus();
-    chat.scrollTop = chat.scrollHeight;
+  if (selectedFile) {
+   const base64 = await readFileBase64(selectedFile);
+   documentData = {
+    mimeType: "application/pdf",
+    data: base64
+   };
   }
+
+  const response = await fetch("/.netlify/functions/chat", {
+   method: "POST",
+   headers: {"Content-Type":"application/json"},
+   body: JSON.stringify({
+    mode: currentMode,
+    message,
+    history,
+    document: documentData
+   })
+  });
+
+  const data = await response.json();
+  loading.remove();
+
+  if (!response.ok || !data.success) {
+   throw new Error(data.error || "Server xətası: " + response.status);
+  }
+
+  const answer = data.answer || "Cavab alınmadı.";
+  addMessage(answer, "bot", data.image || null);
+
+  lastAnswer = answer;
+  speakButton.style.display = "inline-block";
+
+  if (currentMode !== "image") {
+   history.push(
+    {role:"user",text:message || "PDF sənədini təhlil et."},
+    {role:"model",text:answer}
+   );
+   history = history.slice(-16);
+  }
+
+  statusBox.textContent = "ASTRA AI hazırdır";
+
+ } catch (error) {
+  loading.textContent = "Xəta: " + error.message;
+  statusBox.textContent = "Sorğu uğursuz oldu";
+ }
+
+ selectedFile = null;
+ fileInput.value = "";
+ fileName.textContent = "";
 }
 
-function clearChat() {
-  if (busy) return;
+function readFileBase64(file) {
+ return new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(reader.result.split(",")[1]);
+  reader.onerror = () => reject(new Error("PDF oxunmadı."));
+  reader.readAsDataURL(file);
+ });
 
-  history = [];
-
-  chat.innerHTML = "";
-
-  addMessage(
-    "Yeni söhbət başladı. Mənə necə kömək edə bilərəm?",
-    "bot"
-  );
-
-  statusText.textContent = "Yeni söhbət hazırdır";
 }
 
-input.addEventListener("keydown", function(event) {
-  if (event.key === "Enter") {
-    sendMessage();
-  }
+document.getElementById("send").addEventListener("click", sendMessage);
+
+input.addEventListener("keydown", event => {
+ if (event.key === "Enter" && !event.shiftKey) {
+  event.preventDefault();
+  sendMessage();
+ }
 });
-</script>
 
+document.getElementById("newChat").addEventListener("click", () => {
+ messages.innerHTML = "";
+ history = [];
+ selectedFile = null;
+ fileInput.value = "";
+ fileName.textContent = "";
+ welcome.style.display = "block";
+ speakButton.style.display = "none";
+ statusBox.textContent = "Yeni söhbət başladı";
+});
+
+document.getElementById("upload").addEventListener("click", () => {
+ fileInput.click();
+});
+
+fileInput.addEventListener("change", () => {
+ const file = fileInput.files[0];
+ if (!file) return;
+
+ if (file.type !== "application/pdf" || file.size > 15 * 1024 * 1024) {
+  statusBox.textContent = "Yalnız 15 MB-dan kiçik PDF faylı seç.";
+  fileInput.value = "";
+  return;
+ }
+
+ selectedFile = file;
+ fileName.textContent = "📄 " + file.name;
+ statusBox.textContent = "PDF yükləndi. Sualını yaz və göndər.";
+});
+
+
+// VOICE INPUT: browser speech recognition
+let recognition = null;
+
+const SpeechRecognition =
+ window.SpeechRecognition || window.webkitSpeechRecognition;
+
+document.getElementById("mic").addEventListener("click", () => {
+ if (!SpeechRecognition) {
+  statusBox.textContent = "Bu brauzer səs tanımanı dəstəkləmir.";
+  return;
+ }
+
+ if (recognition) {
+  recognition.stop();
+  recognition = null;
+  return;
+ }
+
+ recognition = new SpeechRecognition();
+ recognition.lang = "az-AZ";
+ recognition.interimResults = false;
+ recognition.continuous = false;
+
+ recognition.onstart = () => {
+  statusBox.textContent = "Dinləyirəm... danış.";
+ };
+
+ recognition.onresult = event => {
+  input.value = event.results[0][0].transcript;
+  statusBox.textContent = "Səs mətnə çevrildi.";
+ };
+
+ recognition.onerror = () => {
+  statusBox.textContent = "Mikrofon xətası və ya icazə verilməyib.";
+ };
+
+ recognition.onend = () => {
+  recognition = null;
+ };
+
+ recognition.start();
+});
+
+
+// VOICE OUTPUT: browser text-to-speech
+speakButton.addEventListener("click", () => {
+ if (!("speechSynthesis" in window)) {
+  statusBox.textContent = "Səsli cavab bu brauzerdə dəstəklənmir.";
+  return;
+ }
+
+ speechSynthesis.cancel();
+
+ const utterance = new SpeechSynthesisUtterance(lastAnswer);
+ utterance.lang = "az-AZ";
+ utterance.rate = 0.95;
+ utterance.pitch = 0.9;
+
+ speechSynthesis.speak(utterance);
+});
+
+</script>
 </body>
 </html>

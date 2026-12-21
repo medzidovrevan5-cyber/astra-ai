@@ -1,39 +1,30 @@
-
-const HEADERS = {
+const headers = {
   "Content-Type": "application/json",
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "Content-Type",
   "Access-Control-Allow-Methods": "POST, OPTIONS"
 };
 
-const SYSTEM_PROMPT = `
-You are ASTRA AI, an advanced multilingual AI assistant.
+const TEXT_MODEL = "gemini-3.8-flash";
+const IMAGE_MODEL = "gemini-3.1-flash-image";
 
-Your identity is ASTRA AI.
+const instructions = {
+  chat: "You are ASTRA AI, a highly capable multilingual assistant. Answer accurately, clearly and helpfully. Respond in the user's language.",
+  translate: "You are ASTRA AI Translator. Translate the user's text accurately. Preserve meaning, tone and formatting. Return the translation without unnecessary explanations.",
+  write: "You are ASTRA AI Writer. Create high-quality essays, emails, articles, descriptions and other texts. Follow the requested language, tone and length.",
+  document: "You are ASTRA AI Document Analyst. Carefully analyze the supplied document. Summarize, explain, extract information and answer questions based on its contents. Never invent document details."
+};
 
-You must:
-- Communicate fluently in Azerbaijani, English and Russian.
-- Understand and answer questions in other languages too.
-- Give accurate, detailed and useful answers.
-- Maintain conversation context.
-- Explain complex topics clearly.
-- Help with education, technology, science, business,
-  programming, writing, history and everyday questions.
-- Never invent information.
-- Be direct, intelligent and professional.
-- Respond in the same language as the user unless asked otherwise.
-`;
+function json(statusCode, body) {
+  return {
+    statusCode,
+    headers,
+    body: JSON.stringify(body)
+  };
+}
 
-const MODELS = [
-  "gemini-3.5-flash-lite",
-  "gemini-3.8-flash"
-];
-
-const sleep = ms =>
-  new Promise(resolve => setTimeout(resolve, ms));
-
-async function requestGemini(model, apiKey, contents) {
-  return fetch(
+async function callGemini(model, payload, apiKey) {
+  const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
     {
       method: "POST",
@@ -41,212 +32,181 @@ async function requestGemini(model, apiKey, contents) {
         "Content-Type": "application/json",
         "x-goog-api-key": apiKey
       },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: SYSTEM_PROMPT }]
-        },
-        contents,
-        generationConfig: {
-          temperature: 0.7,
-          maxOutputTokens: 4096
-        }
-      })
+      body: JSON.stringify(payload)
     }
   );
-}
 
-function getRetryDelay(response, attempt) {
-  const retryAfter = response.headers.get("Retry-After");
+  const data = await response.json();
 
-  if (retryAfter) {
-    const seconds = Number(retryAfter);
-    if (Number.isFinite(seconds) && seconds > 0) {
-      return Math.min(seconds * 1000, 8000);
-    }
-  }
-
-  return Math.min(1000 * (2 ** attempt), 8000);
-}
-
-export default async (request) => {
-  if (request.method === "OPTIONS") {
-    return new Response(null, {
-      status: 204,
-      headers: HEADERS
-    });
-  }
-
-  if (request.method !== "POST") {
-    return new Response(
-      JSON.stringify({ error: "Method not allowed." }),
-      { status: 405, headers: HEADERS }
+  if (!response.ok) {
+    const error = new Error(
+      data?.error?.message || "Gemini API request failed"
     );
+    error.status = response.status;
+    throw error;
+  }
+
+  return data;
+}
+
+export const handler = async (event) => {
+  if (event.httpMethod === "OPTIONS") {
+    return { statusCode: 204, headers, body: "" };
+  }
+
+  if (event.httpMethod !== "POST") {
+    return json(405, { success: false, error: "Method not allowed" });
   }
 
   try {
     const apiKey = process.env.GEMINI_API_KEY;
 
     if (!apiKey) {
-      return new Response(
-        JSON.stringify({
-          error: "GEMINI_API_KEY is missing in Netlify."
-        }),
-        { status: 500, headers: HEADERS }
-      );
+      return json(500, {
+        success: false,
+        error: "GEMINI_API_KEY Netlify-də təyin edilməyib."
+      });
     }
 
-    const body = await request.json();
+    const body = JSON.parse(event.body || "{}");
+    const mode = body.mode || "chat";
+    const message = String(body.message || "").trim();
+    const history = Array.isArray(body.history) ? body.history : [];
+    const document = body.document || null;
 
-    if (
-      typeof body.message !== "string" ||
-      !body.message.trim()
-    ) {
-      return new Response(
-        JSON.stringify({ error: "Please enter a message." }),
-        { status: 400, headers: HEADERS }
-      );
+    if (!message && !document) {
+      return json(400, {
+        success: false,
+        error: "Mesaj boş ola bilməz."
+      });
     }
 
-    if (body.message.length > 30000) {
-      return new Response(
-        JSON.stringify({ error: "Message is too long." }),
-        { status: 400, headers: HEADERS }
-      );
+    if (!Object.hasOwn(instructions, mode) && mode !== "image") {
+      return json(400, {
+        success: false,
+        error: "Naməlum funksiya."
+      });
     }
 
-    const history = Array.isArray(body.history)
-      ? body.history
-      : [];
-
-    const contents = [];
-
-    for (const item of history.slice(-16)) {
-      if (
-        item &&
-        ["user", "model"].includes(item.role) &&
-        typeof item.text === "string" &&
-        item.text.trim()
-      ) {
-        contents.push({
-          role: item.role,
-          parts: [{
-            text: item.text.slice(0, 10000)
-          }]
+    // IMAGE GENERATION
+    if (mode === "image") {
+      if (!message) {
+        return json(400, {
+          success: false,
+          error: "Şəkil təsvirini yaz."
         });
       }
+
+      const result = await callGemini(
+        IMAGE_MODEL,
+        {
+          contents: [{
+            role: "user",
+            parts: [{ text: message }]
+          }],
+          generationConfig: {
+            responseModalities: ["TEXT", "IMAGE"]
+          }
+        },
+        apiKey
+      );
+
+      const parts =
+        result.candidates?.[0]?.content?.parts || [];
+
+      const imagePart = parts.find(
+        p => p.inlineData?.data
+      );
+
+      const textPart = parts.find(p => p.text);
+
+      if (!imagePart) {
+        return json(502, {
+          success: false,
+          error: textPart?.text || "Şəkil generasiya olunmadı."
+        });
+      }
+
+      return json(200, {
+        success: true,
+        mode: "image",
+        answer: textPart?.text || "Şəkil hazırdır.",
+        image: `data:${imagePart.inlineData.mimeType || "image/png"};base64,${imagePart.inlineData.data}`
+      });
+    }
+
+    // TEXT AND DOCUMENT MODES
+    const contents = history
+      .slice(-12)
+      .filter(item =>
+        ["user", "model"].includes(item.role) &&
+        typeof item.text === "string"
+      )
+      .map(item => ({
+        role: item.role,
+        parts: [{ text: item.text.slice(0, 12000) }]
+      }));
+
+    const parts = [{
+      text: `${instructions[mode]}\n\nUser message:\n${message || "Analyze the uploaded document."}`
+    }];
+
+    if (document) {
+      if (
+        document.mimeType !== "application/pdf" ||
+        typeof document.data !== "string" ||
+        document.data.length > 18_000_000
+      ) {
+        return json(400, {
+          success: false,
+          error: "Yalnız 15 MB-dan kiçik PDF faylları qəbul edilir."
+        });
+      }
+
+      parts.push({
+        inlineData: {
+          mimeType: "application/pdf",
+          data: document.data
+        }
+      });
     }
 
     contents.push({
       role: "user",
-      parts: [{ text: body.message.trim() }]
+      parts
     });
 
-    let lastError = null;
+    const result = await callGemini(
+      TEXT_MODEL,
+      { contents },
+      apiKey
+    );
 
-    // Try both models
-    for (const model of MODELS) {
+    const answer = (
+      result.candidates?.[0]?.content?.parts || []
+    )
+      .filter(p => p.text)
+      .map(p => p.text)
+      .join("\n");
 
-      // Maximum 2 attempts per model
-      for (let attempt = 0; attempt < 2; attempt++) {
-        let response;
-
-        try {
-          response = await requestGemini(
-            model,
-            apiKey,
-            contents
-          );
-        } catch (error) {
-          lastError = {
-            status: 502,
-            message: "Could not connect to Gemini API."
-          };
-
-          if (attempt === 0) {
-            await sleep(1000);
-            continue;
-          }
-
-          break;
-        }
-
-        if (response.ok) {
-          const data = await response.json();
-
-          const answer = (
-            data.candidates?.[0]?.content?.parts || []
-          )
-            .map(part => part.text || "")
-            .join("")
-            .trim();
-
-          if (!answer) {
-            lastError = {
-              status: 502,
-              message: "Gemini returned an empty answer."
-            };
-            break;
-          }
-
-          return new Response(
-            JSON.stringify({
-              success: true,
-              answer,
-              model: data.modelVersion || model
-            }),
-            {
-              status: 200,
-              headers: HEADERS
-            }
-          );
-        }
-
-        const errorData = await response.json().catch(() => ({}));
-
-        const errorMessage =
-          errorData.error?.message ||
-          `Gemini API error: ${response.status}`;
-
-        lastError = {
-          status: response.status,
-          message: errorMessage
-        };
-
-        const temporary =
-          [429, 500, 502, 503, 504].includes(response.status);
-
-        if (!temporary) {
-          break;
-        }
-
-        if (attempt === 0) {
-          await sleep(getRetryDelay(response, attempt));
-        }
-      }
+    if (!answer) {
+      throw new Error("Gemini boş cavab qaytardı.");
     }
 
-    return new Response(
-      JSON.stringify({
-        success: false,
-        error: lastError?.message || "All AI models failed.",
-        apiStatus: lastError?.status || 500
-      }),
-      {
-        status: 502,
-        headers: HEADERS
-      }
-    );
+    return json(200, {
+      success: true,
+      mode,
+      answer,
+      model: TEXT_MODEL
+    });
 
   } catch (error) {
-    return new Response(
-      JSON.stringify({
-        success: false,
-        error: error.message || "Internal server error."
-      }),
-      {
-        status: 500,
-        headers: HEADERS
-      }
-    );
+    console.error("ASTRA ERROR:", error);
+
+    return json(error.status || 500, {
+      success: false,
+      error: error.message || "Naməlum server xətası.",
+      apiStatus: error.status || null
+    });
   }
 };

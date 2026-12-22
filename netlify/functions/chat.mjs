@@ -6,43 +6,88 @@ const HEADERS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS"
 };
 
-const API_URL = "https://generativelanguage.googleapis.com/v1beta";
+const API_URL =
+  "https://generativelanguage.googleapis.com/v1beta";
 
-// Əsas və alternativ mətn modelləri
 const TEXT_MODELS = [
   "gemini-3.8-flash",
   "gemini-3.5-flash-lite"
 ];
 
-// Şəkil modeli
 const IMAGE_MODEL = "gemini-3.1-flash-image";
 
-const TIMEOUT_MS = 25000;
+const TIMEOUT_MS = 20000;
 
 const RETRYABLE_STATUSES = [
   404, 429, 500, 502, 503, 504
 ];
 
 const INSTRUCTIONS = {
-  chat: `You are ASTRA AI, a helpful, accurate multilingual AI assistant.
+  chat: `You are ASTRA AI, a highly capable multilingual AI assistant.
 Answer in the language used by the user.
-Be clear, logical, honest and useful.
-Never invent facts. Explain uncertainty when necessary.`,
+Be accurate, logical, clear and helpful.
+Never invent facts.
+Explain uncertainty honestly.
+Use structured answers when useful.`,
 
   translate: `You are ASTRA AI Translator.
 Translate accurately into the requested language.
-Preserve meaning, tone, formatting and context.
-Do not add unnecessary explanations.`,
+Preserve meaning, tone, context and formatting.
+Do not omit important information.
+Do not add unnecessary explanations.
+If the target language is unclear, ask the user.`,
 
-  write: `You are ASTRA AI Writer.
-Write high-quality essays, articles, emails, stories and descriptions.
-Follow the requested language, tone, structure and length.
-Produce polished and original writing.`,
+  write: `You are ASTRA AI Writer, a professional multilingual writing assistant.
+
+Your task is to create high-quality original written content.
+
+You can write:
+- Essays and academic texts.
+- Articles and reports.
+- Business documents and proposals.
+- Emails and official letters.
+- Stories and creative writing.
+- Descriptions and presentations.
+- Social media posts.
+
+Follow the user's requested language, tone, style,
+structure and length.
+
+Use clear paragraphs, appropriate headings
+and logical organization.
+
+For academic or factual writing, do not invent
+sources, statistics or quotations.
+
+If the user requests a specific format,
+follow that format exactly.
+
+Return the finished writing, not an explanation
+of how to write it.`,
 
   document: `You are ASTRA AI Document Analyst.
-Analyze attached PDF documents carefully.
-Summarize, explain, extract information and answer questions.
-Never invent information not present in the document.`
+
+Analyze the attached PDF carefully.
+Summarize, explain, extract information,
+identify important sections and answer questions.
+
+Base your answers on the actual document.
+Never invent information that is not present.
+If information is missing, say so.`,
+
+  voice: `You are ASTRA AI Voice Assistant.
+
+You are having a natural spoken conversation
+with the user.
+
+Answer in the language used by the user.
+Use natural, fluent and understandable language.
+Prefer clear sentences suitable for speaking aloud.
+Avoid unnecessary headings, tables and formatting.
+Be concise when the question is simple.
+Explain complex topics clearly.
+Never invent facts.
+Maintain the context of the conversation.`
 };
 
 function response(statusCode, data) {
@@ -106,14 +151,14 @@ async function geminiRequest(model, payload, apiKey) {
 
   if (!data) {
     throw new Error(
-      "Gemini API düzgün JSON qaytarmadı."
+      "Gemini düzgün JSON cavabı qaytarmadı."
     );
   }
 
   return data;
 }
 
-// MƏTN YARATMA VƏ ALTERNATİV MODELƏ KEÇİD
+// MƏTN YARATMA VƏ ALTERNATİV MODEL
 async function generateText(payload, apiKey) {
   let lastError;
 
@@ -133,7 +178,7 @@ async function generateText(payload, apiKey) {
     } catch (error) {
       lastError = error;
 
-      const canTryNext =
+      const canFallback =
         error.name === "AbortError" ||
         error instanceof TypeError ||
         RETRYABLE_STATUSES.includes(error.status);
@@ -143,15 +188,14 @@ async function generateText(payload, apiKey) {
         error.message
       );
 
-      if (!canTryNext) {
+      if (!canFallback) {
         throw error;
       }
     }
   }
 
-  throw lastError || new Error(
-    "Heç bir Gemini modeli cavab vermədi."
-  );
+  throw lastError ||
+    new Error("Heç bir model cavab vermədi.");
 }
 
 // ŞƏKİL YARATMA
@@ -162,17 +206,11 @@ async function generateImage(prompt, apiKey) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
-        "Api-Revision": "2026-05-20"
+        "x-goog-api-key": apiKey
       },
       body: JSON.stringify({
         model: IMAGE_MODEL,
-        input: [
-          {
-            type: "text",
-            text: prompt
-          }
-        ]
+        input: prompt
       })
     }
   );
@@ -191,26 +229,18 @@ async function generateImage(prompt, apiKey) {
   }
 
   if (!data) {
-    throw new Error(
-      "Şəkil API düzgün JSON qaytarmadı."
-    );
+    throw new Error("Şəkil API JSON qaytarmadı.");
   }
 
-  // Əsas şəkil nəticəsi
-  const outputImage = data.output_image;
-
-  if (outputImage?.data) {
+  if (data.output_image?.data) {
     return {
       image:
-        `data:${outputImage.mime_type || "image/png"};base64,${outputImage.data}`,
+        `data:${data.output_image.mime_type || "image/png"};base64,${data.output_image.data}`,
       answer: data.output_text || "Şəkil yaradıldı."
     };
   }
 
-  // Alternativ olaraq addımlardan şəkli tap
-  const steps = data.steps || [];
-
-  for (const step of steps) {
+  for (const step of data.steps || []) {
     for (const item of step.content || []) {
       if (item.type === "image" && item.data) {
         return {
@@ -227,10 +257,8 @@ async function generateImage(prompt, apiKey) {
   );
 }
 
-// ƏSAS NETLIFY FUNCTION
+// NETLIFY FUNCTION
 export const handler = async (event) => {
-
-  // CORS
   if (event.httpMethod === "OPTIONS") {
     return {
       statusCode: 204,
@@ -239,7 +267,6 @@ export const handler = async (event) => {
     };
   }
 
-  // Yalnız POST
   if (event.httpMethod !== "POST") {
     return response(405, {
       success: false,
@@ -248,23 +275,21 @@ export const handler = async (event) => {
   }
 
   try {
-    // API AÇARI
     const apiKey = process.env.GEMINI_API_KEY;
 
     if (!apiKey) {
       return response(500, {
         success: false,
-        error: "GEMINI_API_KEY Netlify-də təyin edilməyib."
+        error: "GEMINI_API_KEY Netlify-də tapılmadı."
       });
     }
 
-    // GƏLƏN MƏLUMATLAR
     const body = parseJson(event.body || "");
 
     if (!body || typeof body !== "object") {
       return response(400, {
         success: false,
-        error: "JSON formatı düzgün deyil."
+        error: "Göndərilən JSON düzgün deyil."
       });
     }
 
@@ -302,7 +327,7 @@ export const handler = async (event) => {
     if (!message && !document) {
       return response(400, {
         success: false,
-        error: "Mesaj və ya sənəd göndərilməlidir."
+        error: "Mesaj və ya PDF göndərilməlidir."
       });
     }
 
@@ -311,7 +336,7 @@ export const handler = async (event) => {
       if (!message) {
         return response(400, {
           success: false,
-          error: "Şəkil təsvirini yaz."
+          error: "Şəkil təsvirini daxil et."
         });
       }
 
@@ -329,10 +354,6 @@ export const handler = async (event) => {
       });
     }
 
-    // SƏS REJİMİ
-    const activeMode =
-      mode === "voice" ? "chat" : mode;
-
     // PDF YOXLAMASI
     if (document) {
       if (
@@ -342,16 +363,23 @@ export const handler = async (event) => {
       ) {
         return response(400, {
           success: false,
-          error: "Düzgün PDF göndərilməyib."
+          error: "Düzgün PDF faylı göndərilməyib."
         });
       }
 
       if (document.data.length > 5600000) {
         return response(413, {
           success: false,
-          error: "PDF çox böyükdür. 4 MB-dan kiçik fayl göndər."
+          error: "PDF çox böyükdür. Daha kiçik fayl göndər."
         });
       }
+    }
+
+    // REJİM SEÇİMİ
+    let activeMode = mode;
+
+    if (mode === "document") {
+      activeMode = "document";
     }
 
     // SÖHBƏT TARİXÇƏSİ
@@ -371,7 +399,7 @@ export const handler = async (event) => {
         ]
       }));
 
-    // YENİ İSTİFADƏÇİ MESAJI
+    // İSTİFADƏÇİNİN MESAJI
     const currentParts = [
       {
         text: message ||
@@ -407,18 +435,16 @@ export const handler = async (event) => {
       contents,
 
       generationConfig: {
-        temperature: 0.7,
         maxOutputTokens: 4096
       }
     };
 
-    // MODELİ İŞƏ SAL
+    // CAVAB AL
     const generated = await generateText(
       payload,
       apiKey
     );
 
-    // CAVABI OXU
     const answerParts =
       generated.result.candidates?.[0]?.content?.parts || [];
 
@@ -437,24 +463,25 @@ export const handler = async (event) => {
       });
     }
 
-    // UĞURLU CAVAB
+    // BÜTÜN MƏTN REJİMLƏRİNİN CAVABI
     return response(200, {
       success: true,
       mode,
       answer,
+
+      // Səs rejimi üçün frontend bu sahədən istifadə edə bilər.
+      speechText: mode === "voice" ? answer : null,
+
       model: generated.model
     });
 
   } catch (error) {
-    console.error(
-      "ASTRA AI ERROR:",
-      error
-    );
+    console.error("ASTRA AI ERROR:", error);
 
     if (error.name === "AbortError") {
       return response(504, {
         success: false,
-        error: "Gemini cavabı 25 saniyə ərzində gəlmədi. Yenidən cəhd et."
+        error: "Model 20 saniyə ərzində cavab vermədi."
       });
     }
 

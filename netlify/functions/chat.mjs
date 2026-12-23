@@ -1,3 +1,4 @@
+
 const HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
   "Access-Control-Allow-Origin": "*",
@@ -12,35 +13,42 @@ const API_URL =
 
 const INSTRUCTIONS = {
   chat: `
-You are ASTRA AI, a helpful, intelligent and multilingual AI assistant.
-Answer questions accurately, clearly and naturally.
-Support Azerbaijani, English, Turkish, Russian and other languages.
-Use the same language as the user unless requested otherwise.
-Be informative, logical and helpful.
+Sən ASTRAL AI adlı ağıllı süni intellekt köməkçisisən.
+
+Əsas dilin Azərbaycan dilidir.
+İstifadəçi başqa dildə cavab istəmədikcə Azərbaycan dilində cavab ver.
+Aydın, məntiqli, dəqiq və faydalı cavablar hazırla.
+İstifadəçinin sualını diqqətlə təhlil et.
+Bilmədiyin məlumatı uydurma.
+Nəzakətli, təbii və peşəkar danış.
 `,
 
   translate: `
-You are ASTRA AI Translator.
-Your primary task is accurate translation.
-Translate the user's text into the language they request.
-Preserve the original meaning, tone and formatting.
-Do not add unnecessary explanations.
-If the target language is unclear, ask the user to specify it.
+Sən ASTRAL AI Tərcüməçisisən.
+
+İstifadəçinin mətnini tələb etdiyi dilə düzgün tərcümə et.
+Məna, üslub, qrammatika və mətn quruluşunu qoru.
+İstifadəçi hədəf dili göstərməyibsə, Azərbaycan dilində soruş.
+Lazımsız izahat əlavə etmə.
+Tərcümə tapşırığını dəqiq yerinə yetir.
 `,
 
   write: `
-You are ASTRA AI Writer.
-Help users write high-quality texts, essays, articles,
-emails, letters, descriptions, reports and creative content.
-Follow the requested language, tone, style and length.
-Make writing clear, natural and well structured.
-Do not invent personal facts or commitments.
+Sən ASTRAL AI Mətn Köməkçisisən.
+
+Məqalələr, məktublar, esse, təqdimatlar,
+rəsmi müraciətlər, təsvirlər və yaradıcı mətnlər hazırla.
+
+İstifadəçi başqa dil istəmədikcə Azərbaycan dilində yaz.
+İstənilən üsluba və uzunluğa uyğunlaş.
+Mətnləri qrammatik və məntiqli hazırla.
+İstifadəçinin bildirmədiyi şəxsi məlumatları uydurma.
 `
 };
 
-function jsonResponse(statusCode, data) {
+function jsonResponse(status, data) {
   return new Response(JSON.stringify(data), {
-    status: statusCode,
+    status,
     headers: HEADERS
   });
 }
@@ -56,17 +64,22 @@ function getApiKey() {
       if (key) return key;
     }
   } catch (error) {
-    // Use process.env as fallback.
+    // Ehtiyat üsula keç.
   }
 
-  return typeof process !== "undefined"
-    ? process.env.GEMINI_API_KEY
-    : null;
+  if (
+    typeof process !== "undefined" &&
+    process.env
+  ) {
+    return process.env.GEMINI_API_KEY || null;
+  }
+
+  return null;
 }
 
-export default async (request) => {
+export default async function handler(request) {
 
-  // CORS preflight
+  // OPTIONS sorğusu
   if (request.method === "OPTIONS") {
     return new Response(null, {
       status: 204,
@@ -74,62 +87,72 @@ export default async (request) => {
     });
   }
 
-  // Only POST requests
+  // Yalnız POST qəbul edilir
   if (request.method !== "POST") {
     return jsonResponse(405, {
       success: false,
-      error: "Method not allowed."
+      error: "Bu sorğu üsuluna icazə verilmir."
     });
   }
 
   try {
 
-    // Read request
-    const body = await request.json();
+    // JSON məlumatlarını oxu
+    let body;
+
+    try {
+      body = await request.json();
+    } catch {
+      return jsonResponse(400, {
+        success: false,
+        error: "Göndərilən məlumat düzgün deyil."
+      });
+    }
 
     const mode = body.mode || "chat";
+
     const message =
       typeof body.message === "string"
         ? body.message.trim()
         : "";
 
-    // Validate mode
+    // Funksiyanın yoxlanması
     if (!Object.prototype.hasOwnProperty.call(
       INSTRUCTIONS,
       mode
     )) {
       return jsonResponse(400, {
         success: false,
-        error: "Unsupported mode. Use chat, translate or write."
+        error: "Bu funksiya mövcud deyil."
       });
     }
 
-    // Validate message
+    // Mesajın yoxlanması
     if (!message) {
       return jsonResponse(400, {
         success: false,
-        error: "Please enter a message."
+        error: "Zəhmət olmasa, mesaj yaz."
       });
     }
 
     if (message.length > 20000) {
       return jsonResponse(413, {
         success: false,
-        error: "Message is too long. Maximum 20000 characters."
+        error: "Mesaj çox uzundur. Daha qısa mətn göndər."
       });
     }
 
-    // API key
+    // API açarını əldə et
     const apiKey = getApiKey();
 
     if (!apiKey) {
       return jsonResponse(500, {
         success: false,
-        error: "GEMINI_API_KEY is missing in Netlify environment variables."
+        error: "API açarı tapılmadı. Netlify ayarlarını yoxla."
       });
     }
 
-    // Prepare conversation history
+    // Söhbət tarixçəsini hazırla
     const history = Array.isArray(body.history)
       ? body.history
           .filter(item =>
@@ -137,7 +160,7 @@ export default async (request) => {
             typeof item.text === "string" &&
             ["user", "model"].includes(item.role)
           )
-          .slice(-10)
+          .slice(-20)
           .map(item => ({
             role: item.role,
             parts: [{
@@ -146,7 +169,7 @@ export default async (request) => {
           }))
       : [];
 
-    // Add current user message
+    // Cari mesajı əlavə et
     const contents = [
       ...history,
       {
@@ -157,12 +180,12 @@ export default async (request) => {
       }
     ];
 
-    // Request timeout
+    // Sorğu müddəti
     const controller = new AbortController();
 
     const timeout = setTimeout(() => {
       controller.abort();
-    }, 20000);
+    }, 25000);
 
     let response;
 
@@ -177,18 +200,21 @@ export default async (request) => {
         },
 
         body: JSON.stringify({
+
           systemInstruction: {
             parts: [{
               text: INSTRUCTIONS[mode]
             }]
           },
 
-          contents: contents,
+          contents,
 
           generationConfig: {
-            temperature: mode === "translate" ? 0.2 : 0.7,
+            temperature:
+              mode === "translate" ? 0.2 : 0.7,
             maxOutputTokens: 4096
           }
+
         }),
 
         signal: controller.signal
@@ -198,7 +224,7 @@ export default async (request) => {
       clearTimeout(timeout);
     }
 
-    // Read Gemini response
+    // Google AI cavabını oxu
     const raw = await response.text();
 
     let result;
@@ -206,25 +232,29 @@ export default async (request) => {
     try {
       result = JSON.parse(raw);
     } catch {
-      throw new Error(
-        "Gemini returned an invalid response. HTTP " +
-        response.status
-      );
-    }
-
-    // Check API errors
-    if (!response.ok) {
-      const apiError =
-        result?.error?.message ||
-        "Gemini API error. HTTP " + response.status;
-
-      return jsonResponse(response.status, {
+      return jsonResponse(502, {
         success: false,
-        error: apiError
+        error: "Süni intellekt xidmətindən düzgün cavab alınmadı."
       });
     }
 
-    // Extract AI answer
+    // API xətası
+    if (!response.ok) {
+
+      const status = response.status === 429
+        ? 503
+        : 502;
+
+      return jsonResponse(status, {
+        success: false,
+        error:
+          response.status === 429
+            ? "Sorğu limiti dolub. Bir az sonra yenidən yoxla."
+            : "Süni intellekt xidməti xətası. API açarını və model ayarlarını yoxla."
+      });
+    }
+
+    // Cavabı əldə et
     const answer = (
       result?.candidates?.[0]?.content?.parts || []
     )
@@ -235,31 +265,30 @@ export default async (request) => {
     if (!answer) {
       return jsonResponse(502, {
         success: false,
-        error: "Gemini returned an empty answer."
+        error: "Süni intellekt boş cavab qaytardı. Yenidən yoxla."
       });
     }
 
-    // Successful response
+    // Uğurlu cavab
     return jsonResponse(200, {
       success: true,
-      mode: mode,
-      answer: answer,
+      mode,
+      answer,
       model: MODEL
     });
 
   } catch (error) {
 
-    const isTimeout = error.name === "AbortError";
+    const timedOut = error.name === "AbortError";
 
     return jsonResponse(
-      isTimeout ? 504 : 500,
+      timedOut ? 504 : 500,
       {
         success: false,
-        error: isTimeout
-          ? "Gemini request timed out. Please try again."
-          : (error.message || "Internal server error.")
+        error: timedOut
+          ? "Sorğu vaxtı bitdi. Yenidən cəhd et."
+          : "Serverdə xəta baş verdi. Bir az sonra yenidən yoxla."
       }
     );
-
   }
-};
+}

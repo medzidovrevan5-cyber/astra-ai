@@ -1,223 +1,415 @@
+
 <!DOCTYPE html>
 <html lang="az">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#080d19">
-<title>ASTRAL AI</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101522">
+  <meta name="description" content="ASTRAL AI - Süni intellekt köməkçiniz">
 
-<style>
-*{box-sizing:border-box;margin:0;padding:0}
-body{
-  background:#080d19;color:#f1f5f9;
-  font-family:Arial,sans-serif;min-height:100vh;
-  padding:18px;display:flex;justify-content:center
-}
-.app{width:100%;max-width:850px;min-height:94vh;display:flex;flex-direction:column}
-header{text-align:center;padding:25px 10px}
-.logo{font-size:32px;font-weight:800;letter-spacing:3px;color:#80bfff}
-.subtitle{color:#8998ad;font-size:13px;margin-top:8px}
-.modes{display:flex;gap:9px;margin:15px 0}
-.mode{
- flex:1;padding:14px 5px;border:1px solid #283750;
- background:#111c2d;color:#cbd5e1;border-radius:12px;
- cursor:pointer;font-size:14px
-}
-.mode.active{background:#173c66;border-color:#54aaff;color:white}
-.chat{
- flex:1;min-height:350px;max-height:60vh;overflow-y:auto;
- background:#101827;border:1px solid #25344a;
- border-radius:15px;padding:16px
-}
-.welcome{text-align:center;color:#9eabc0;padding:55px 10px;line-height:1.8}
-.message{padding:13px 15px;border-radius:12px;margin:11px 0;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
-.user{background:#173b60;margin-left:25px}
-.assistant{background:#202c3e;margin-right:25px}
-.label{font-size:11px;color:#91bce8;margin-bottom:6px;font-weight:bold}
-.input-area{display:flex;gap:9px;margin-top:13px}
-textarea{
- flex:1;min-width:0;min-height:55px;max-height:150px;
- resize:vertical;background:#111c2d;border:1px solid #30435c;
- border-radius:12px;color:white;padding:15px;font-size:15px;outline:none
-}
-textarea:focus{border-color:#54aaff}
-.send{
- width:85px;border:0;border-radius:12px;
- background:#2879c8;color:white;font-weight:bold;cursor:pointer
-}
-.send:disabled{opacity:.5;cursor:not-allowed}
-.status{min-height:25px;color:#91a2b8;font-size:12px;padding:8px 3px}
-footer{text-align:center;color:#61738c;font-size:11px;padding:14px}
-@media(max-width:480px){
- .logo{font-size:27px}.mode{font-size:12px}.send{width:68px}
-}
-</style>
+  <title>ASTRAL AI</title>
+
+  <!-- PWA -->
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/png" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: #101522;
+      color: #f4f7ff;
+      font-family: Arial, sans-serif;
+      min-height: 100vh;
+    }
+
+    .app {
+      max-width: 850px;
+      margin: auto;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      padding: 18px;
+    }
+
+    header {
+      text-align: center;
+      padding: 22px 10px;
+    }
+
+    .logo {
+      font-size: 30px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      color: #fff;
+    }
+
+    .logo span {
+      color: #29c8ff;
+    }
+
+    .subtitle {
+      color: #9baac5;
+      font-size: 13px;
+      margin-top: 8px;
+    }
+
+    .modes {
+      display: flex;
+      gap: 9px;
+      margin: 18px 0;
+    }
+
+    .mode {
+      flex: 1;
+      border: 1px solid #303d55;
+      background: #192338;
+      color: #cbd6e9;
+      padding: 13px 5px;
+      border-radius: 12px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .mode.active {
+      background: #087eb4;
+      border-color: #29c8ff;
+      color: white;
+    }
+
+    .chat-area {
+      flex: 1;
+      min-height: 300px;
+      background: #151e30;
+      border: 1px solid #29364d;
+      border-radius: 16px;
+      padding: 16px;
+      overflow-y: auto;
+      margin-bottom: 14px;
+    }
+
+    .welcome {
+      text-align: center;
+      padding: 55px 10px;
+      color: #aab8d0;
+      line-height: 1.7;
+    }
+
+    .welcome h2 {
+      color: #35caff;
+      margin-bottom: 12px;
+    }
+
+    .message {
+      margin: 12px 0;
+      padding: 13px;
+      border-radius: 12px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .user {
+      background: #075b91;
+      margin-left: 12%;
+    }
+
+    .assistant {
+      background: #243149;
+      margin-right: 8%;
+    }
+
+    .sender {
+      font-size: 11px;
+      color: #80dfff;
+      margin-bottom: 6px;
+      font-weight: bold;
+    }
+
+    .input-area {
+      display: flex;
+      gap: 9px;
+      align-items: flex-end;
+    }
+
+    textarea {
+      flex: 1;
+      resize: vertical;
+      min-height: 52px;
+      max-height: 150px;
+      border: 1px solid #35445f;
+      background: #192338;
+      color: white;
+      padding: 15px;
+      border-radius: 12px;
+      outline: none;
+      font-size: 15px;
+      font-family: inherit;
+    }
+
+    textarea:focus {
+      border-color: #29c8ff;
+    }
+
+    button {
+      font-family: inherit;
+    }
+
+    #send {
+      height: 52px;
+      min-width: 75px;
+      border: none;
+      border-radius: 12px;
+      background: #087eb4;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+      padding: 0 15px;
+    }
+
+    #send:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .bottom {
+      text-align: center;
+      color: #71809b;
+      font-size: 11px;
+      padding: 15px 0 5px;
+    }
+
+    .status {
+      min-height: 20px;
+      font-size: 12px;
+      color: #42caff;
+      padding: 8px 3px;
+    }
+
+    @media (max-width: 480px) {
+      .app {
+        padding: 12px;
+      }
+
+      .logo {
+        font-size: 26px;
+      }
+
+      .mode {
+        font-size: 12px;
+        padding: 12px 3px;
+      }
+
+      .chat-area {
+        min-height: 350px;
+      }
+    }
+  </style>
 </head>
 
 <body>
-<div class="app">
+  <main class="app">
 
-<header>
-  <div class="logo">ASTRAL AI</div>
-  <div class="subtitle">Süni intellekt köməkçiniz</div>
-</header>
+    <header>
+      <div class="logo">ASTRAL <span>AI</span></div>
+      <div class="subtitle">Your intelligent AI assistant</div>
+    </header>
 
-<nav class="modes">
-  <button class="mode active" data-mode="chat">Söhbət</button>
-  <button class="mode" data-mode="translate">Tərcümə</button>
-  <button class="mode" data-mode="write">Yazı</button>
-</nav>
+    <nav class="modes">
+      <button class="mode active" data-mode="chat">Söhbət</button>
+      <button class="mode" data-mode="translate">Tərcümə</button>
+      <button class="mode" data-mode="write">Yazı</button>
+    </nav>
 
-<main class="chat" id="chat">
-  <div class="welcome">
-    <h3>ASTRAL AI-yə xoş gəlmisiniz</h3>
-    <p>Sualınızı yazın. Sizə kömək etməyə hazıram.</p>
-  </div>
-</main>
+    <section class="chat-area" id="messages">
+      <div class="welcome" id="welcome">
+        <h2>ASTRAL AI</h2>
+        <p>Salam! Mən ASTRAL AI-yam.</p>
+        <p>Sənə necə kömək edə bilərəm?</p>
+      </div>
+    </section>
 
-<div class="status" id="status"></div>
+    <div class="status" id="status"></div>
 
-<div class="input-area">
-  <textarea id="message" rows="2"
-    placeholder="Mesajınızı yazın..."></textarea>
-  <button class="send" id="send">Göndər</button>
-</div>
+    <form class="input-area" id="chatForm">
+      <textarea
+        id="message"
+        placeholder="Mesajını yaz..."
+        rows="1"
+        required
+      ></textarea>
 
-<footer>ASTRAL AI © 2026</footer>
-</div>
+      <button type="submit" id="send">Göndər</button>
+    </form>
 
-<script>
-const chat = document.getElementById("chat");
-const input = document.getElementById("message");
-const send = document.getElementById("send");
-const statusBox = document.getElementById("status");
+    <footer class="bottom">
+      ASTRAL AI © 2026
+    </footer>
 
-let currentMode = "chat";
-let histories = {
-  chat: [],
-  translate: [],
-  write: []
-};
+  </main>
 
-const placeholders = {
-  chat: "Mesajınızı yazın...",
-  translate: "Tərcümə ediləcək mətni yazın...",
-  write: "Hazırlamaq istədiyiniz yazını təsvir edin..."
-};
+  <script>
+    const messages = document.getElementById("messages");
+    const welcome = document.getElementById("welcome");
+    const messageInput = document.getElementById("message");
+    const sendButton = document.getElementById("send");
+    const statusText = document.getElementById("status");
+    const chatForm = document.getElementById("chatForm");
+    const modeButtons = document.querySelectorAll(".mode");
 
-function addMessage(role, content) {
-  const box = document.createElement("div");
-  box.className = "message " + role;
+    let currentMode = "chat";
 
-  const label = document.createElement("div");
-  label.className = "label";
-  label.textContent = role === "user" ? "SİZ" : "ASTRAL AI";
+    const histories = {
+      chat: [],
+      translate: [],
+      write: []
+    };
 
-  const text = document.createElement("div");
-  text.textContent = content;
+    const placeholders = {
+      chat: "Mesajını yaz...",
+      translate: "Tərcümə etmək istədiyin mətni yaz...",
+      write: "Hazırlamaq istədiyin yazını təsvir et..."
+    };
 
-  box.appendChild(label);
-  box.appendChild(text);
-  chat.appendChild(box);
-  chat.scrollTop = chat.scrollHeight;
-}
+    function addMessage(text, sender) {
+      if (welcome) {
+        welcome.remove();
+      }
 
-function renderHistory() {
-  chat.innerHTML = "";
+      const element = document.createElement("div");
+      element.className = "message " + sender;
 
-  if (histories[currentMode].length === 0) {
-    const welcome = document.createElement("div");
-    welcome.className = "welcome";
-    welcome.innerHTML =
-      "<h3>ASTRAL AI-yə xoş gəlmisiniz</h3><p>Sualınızı yazın. Sizə kömək etməyə hazıram.</p>";
-    chat.appendChild(welcome);
-    return;
-  }
+      const label = document.createElement("div");
+      label.className = "sender";
+      label.textContent =
+        sender === "user" ? "Sən" : "ASTRAL AI";
 
-  histories[currentMode].forEach(item => {
-    addMessage(item.role, item.content);
-  });
-}
+      const content = document.createElement("div");
+      content.textContent = text;
 
-document.querySelectorAll(".mode").forEach(button => {
-  button.addEventListener("click", () => {
-    currentMode = button.dataset.mode;
+      element.appendChild(label);
+      element.appendChild(content);
+      messages.appendChild(element);
 
-    document.querySelectorAll(".mode").forEach(b => {
-      b.classList.toggle("active", b === button);
-    });
-
-    input.placeholder = placeholders[currentMode];
-    statusBox.textContent = "";
-    renderHistory();
-  });
-});
-
-async function sendMessage() {
-  const message = input.value.trim();
-  if (!message || send.disabled) return;
-
-  input.value = "";
-  send.disabled = true;
-
-  addMessage("user", message);
-
-  const previousHistory = histories[currentMode].slice();
-
-  histories[currentMode].push({
-    role: "user",
-    content: message
-  });
-
-  statusBox.textContent = "ASTRAL AI cavab hazırlayır...";
-
-  try {
-    const response = await fetch("/api/chat", {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({
-        mode: currentMode,
-        message,
-        history: previousHistory
-      })
-    });
-
-    const data = await response.json();
-
-    if (!response.ok || !data.success) {
-      throw new Error(data.answer || "Server xətası baş verdi.");
+      messages.scrollTop = messages.scrollHeight;
     }
 
-    addMessage("assistant", data.answer);
+    modeButtons.forEach(button => {
+      button.addEventListener("click", () => {
+        currentMode = button.dataset.mode;
 
-    histories[currentMode].push({
-      role: "assistant",
-      content: data.answer
+        modeButtons.forEach(item => {
+          item.classList.toggle("active", item === button);
+        });
+
+        messageInput.placeholder = placeholders[currentMode];
+        statusText.textContent = "";
+        messages.innerHTML = "";
+
+        histories[currentMode].forEach(item => {
+          addMessage(
+            item.content,
+            item.role === "user" ? "user" : "assistant"
+          );
+        });
+
+        if (histories[currentMode].length === 0) {
+          const welcomeElement = document.createElement("div");
+          welcomeElement.className = "welcome";
+          welcomeElement.id = "welcome";
+
+          const heading = document.createElement("h2");
+          heading.textContent = "ASTRAL AI";
+
+          const paragraph = document.createElement("p");
+          paragraph.textContent = "Sənə necə kömək edə bilərəm?";
+
+          welcomeElement.appendChild(heading);
+          welcomeElement.appendChild(paragraph);
+          messages.appendChild(welcomeElement);
+        }
+      });
     });
 
-    if (histories[currentMode].length > 20) {
-      histories[currentMode] = histories[currentMode].slice(-20);
+    chatForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      const message = messageInput.value.trim();
+
+      if (!message || sendButton.disabled) return;
+
+      addMessage(message, "user");
+
+      messageInput.value = "";
+      sendButton.disabled = true;
+      sendButton.textContent = "...";
+      statusText.textContent = "ASTRAL AI cavab hazırlayır...";
+
+      try {
+        const history = histories[currentMode];
+
+        const response = await fetch("/api/chat", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            mode: currentMode,
+            message: message,
+            history: history
+          })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success || !data.answer) {
+          throw new Error(
+            data.error || "Server cavab qaytarmadı."
+          );
+        }
+
+        addMessage(data.answer, "assistant");
+
+        history.push(
+          { role: "user", content: message },
+          { role: "assistant", content: data.answer }
+        );
+
+        if (history.length > 30) {
+          history.splice(0, history.length - 30);
+        }
+
+        statusText.textContent = "";
+
+      } catch (error) {
+        addMessage(
+          "Xəta: " + error.message,
+          "assistant"
+        );
+
+        statusText.textContent = "Sorğu tamamlanmadı.";
+      } finally {
+        sendButton.disabled = false;
+        sendButton.textContent = "Göndər";
+        messageInput.focus();
+      }
+    });
+
+    // PWA Service Worker
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker
+          .register("/service-worker.js")
+          .catch(error => {
+            console.error("Service Worker xətası:", error);
+          });
+      });
     }
-
-    statusBox.textContent = "";
-
-  } catch (error) {
-    addMessage("assistant", "Xəta: " + error.message);
-    statusBox.textContent = "Sorğu tamamlanmadı.";
-  } finally {
-    send.disabled = false;
-    input.focus();
-  }
-}
-
-send.addEventListener("click", sendMessage);
-
-input.addEventListener("keydown", event => {
-  if (event.key === "Enter" && !event.shiftKey) {
-    event.preventDefault();
-    sendMessage();
-  }
-});
-</script>
+  </script>
 </body>
 </html>

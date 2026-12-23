@@ -5,238 +5,261 @@ const HEADERS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS"
 };
 
-const API_URL = "https://generativelanguage.googleapis.com/v1beta";
 const MODEL = "gemini-3.5-flash-lite";
-const TIMEOUT_MS = 22000;
+
+const API_URL =
+  `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
 
 const INSTRUCTIONS = {
-  chat: "You are ASTRA AI, a helpful, intelligent multilingual assistant. Answer accurately, clearly and naturally. Respond in the user's language.",
-  translate: "You are ASTRA AI Translator. Translate the user's text accurately into the requested language. Preserve meaning, tone and formatting. Do not add unnecessary explanations.",
-  write: "You are ASTRA AI Writing Assistant. Write high-quality, coherent and well-structured texts. Follow the user's requested language, style, tone, length and format.",
-  voice: "You are ASTRA AI Voice Assistant. Give natural, concise, conversational answers suitable for being read aloud. Avoid unnecessary formatting and symbols.",
-  document: "You are ASTRA AI Document Assistant. Carefully analyze the provided document. Summarize, explain or answer questions based only on its content. Clearly state when information is not present."
+  chat: `
+You are ASTRA AI, a helpful, intelligent and multilingual AI assistant.
+Answer questions accurately, clearly and naturally.
+Support Azerbaijani, English, Turkish, Russian and other languages.
+Use the same language as the user unless requested otherwise.
+Be informative, logical and helpful.
+`,
+
+  translate: `
+You are ASTRA AI Translator.
+Your primary task is accurate translation.
+Translate the user's text into the language they request.
+Preserve the original meaning, tone and formatting.
+Do not add unnecessary explanations.
+If the target language is unclear, ask the user to specify it.
+`,
+
+  write: `
+You are ASTRA AI Writer.
+Help users write high-quality texts, essays, articles,
+emails, letters, descriptions, reports and creative content.
+Follow the requested language, tone, style and length.
+Make writing clear, natural and well structured.
+Do not invent personal facts or commitments.
+`
 };
 
-function response(statusCode, data) {
-  return {
-    statusCode,
-    headers: HEADERS,
-    body: JSON.stringify(data)
-  };
+function jsonResponse(statusCode, data) {
+  return new Response(JSON.stringify(data), {
+    status: statusCode,
+    headers: HEADERS
+  });
 }
 
-function cleanText(value) {
-  if (typeof value !== "string") return "";
-  return value.trim();
+function getApiKey() {
+  try {
+    if (
+      typeof Netlify !== "undefined" &&
+      Netlify.env &&
+      typeof Netlify.env.get === "function"
+    ) {
+      const key = Netlify.env.get("GEMINI_API_KEY");
+      if (key) return key;
+    }
+  } catch (error) {
+    // Use process.env as fallback.
+  }
+
+  return typeof process !== "undefined"
+    ? process.env.GEMINI_API_KEY
+    : null;
 }
 
-function getDocument(body) {
-  const doc = body.document || body.file || null;
+export default async (request) => {
 
-  if (!doc || !doc.data) return null;
-
-  let data = String(doc.data);
-
-  // Remove data URL prefix if the frontend sends one.
-  if (data.includes(",")) {
-    data = data.split(",").pop();
-  }
-
-  return {
-    mimeType: doc.mimeType || doc.type || "application/pdf",
-    data
-  };
-}
-
-async function generateText(mode, message, history, document) {
-  const apiKey = process.env.GEMINI_API_KEY;
-
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY Netlify environment variable is missing.");
-  }
-
-  const systemInstruction =
-    INSTRUCTIONS[mode] || INSTRUCTIONS.chat;
-
-  const contents = [];
-
-  if (Array.isArray(history)) {
-    for (const item of history.slice(-12)) {
-      if (!item || !item.text) continue;
-
-      const role = item.role === "model" ? "model" : "user";
-
-      contents.push({
-        role,
-        parts: [{ text: String(item.text) }]
-      });
-    }
-  }
-
-  const userParts = [];
-
-  if (document) {
-    if (document.mimeType !== "application/pdf") {
-      throw new Error("Only PDF documents are supported.");
-    }
-
-    if (document.data.length > 5600000) {
-      throw new Error("PDF file is too large.");
-    }
-
-    userParts.push({
-      inlineData: {
-        mimeType: "application/pdf",
-        data: document.data
-      }
+  // CORS preflight
+  if (request.method === "OPTIONS") {
+    return new Response(null, {
+      status: 204,
+      headers: HEADERS
     });
   }
 
-  userParts.push({
-    text: message || (
-      document
-        ? "Analyze this PDF document and explain its contents."
-        : "Hello"
-    )
-  });
-
-  contents.push({
-    role: "user",
-    parts: userParts
-  });
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
-
-  let result;
+  // Only POST requests
+  if (request.method !== "POST") {
+    return jsonResponse(405, {
+      success: false,
+      error: "Method not allowed."
+    });
+  }
 
   try {
-    const apiResponse = await fetch(
-      `${API_URL}/models/${MODEL}:generateContent`,
+
+    // Read request
+    const body = await request.json();
+
+    const mode = body.mode || "chat";
+    const message =
+      typeof body.message === "string"
+        ? body.message.trim()
+        : "";
+
+    // Validate mode
+    if (!Object.prototype.hasOwnProperty.call(
+      INSTRUCTIONS,
+      mode
+    )) {
+      return jsonResponse(400, {
+        success: false,
+        error: "Unsupported mode. Use chat, translate or write."
+      });
+    }
+
+    // Validate message
+    if (!message) {
+      return jsonResponse(400, {
+        success: false,
+        error: "Please enter a message."
+      });
+    }
+
+    if (message.length > 20000) {
+      return jsonResponse(413, {
+        success: false,
+        error: "Message is too long. Maximum 20000 characters."
+      });
+    }
+
+    // API key
+    const apiKey = getApiKey();
+
+    if (!apiKey) {
+      return jsonResponse(500, {
+        success: false,
+        error: "GEMINI_API_KEY is missing in Netlify environment variables."
+      });
+    }
+
+    // Prepare conversation history
+    const history = Array.isArray(body.history)
+      ? body.history
+          .filter(item =>
+            item &&
+            typeof item.text === "string" &&
+            ["user", "model"].includes(item.role)
+          )
+          .slice(-10)
+          .map(item => ({
+            role: item.role,
+            parts: [{
+              text: item.text.slice(0, 10000)
+            }]
+          }))
+      : [];
+
+    // Add current user message
+    const contents = [
+      ...history,
       {
+        role: "user",
+        parts: [{
+          text: message
+        }]
+      }
+    ];
+
+    // Request timeout
+    const controller = new AbortController();
+
+    const timeout = setTimeout(() => {
+      controller.abort();
+    }, 20000);
+
+    let response;
+
+    try {
+
+      response = await fetch(API_URL, {
         method: "POST",
+
         headers: {
           "Content-Type": "application/json",
           "x-goog-api-key": apiKey
         },
+
         body: JSON.stringify({
           systemInstruction: {
-            parts: [{ text: systemInstruction }]
+            parts: [{
+              text: INSTRUCTIONS[mode]
+            }]
           },
-          contents,
+
+          contents: contents,
+
           generationConfig: {
-            temperature: 0.7,
-            maxOutputTokens: 2048
+            temperature: mode === "translate" ? 0.2 : 0.7,
+            maxOutputTokens: 4096
           }
         }),
-        signal: controller.signal
-      }
-    );
 
-    const raw = await apiResponse.text();
+        signal: controller.signal
+      });
+
+    } finally {
+      clearTimeout(timeout);
+    }
+
+    // Read Gemini response
+    const raw = await response.text();
+
+    let result;
 
     try {
       result = JSON.parse(raw);
     } catch {
       throw new Error(
-        `Google API returned a non-JSON response. HTTP ${apiResponse.status}`
+        "Gemini returned an invalid response. HTTP " +
+        response.status
       );
     }
 
-    if (!apiResponse.ok) {
-      const message =
+    // Check API errors
+    if (!response.ok) {
+      const apiError =
         result?.error?.message ||
-        `Google API error. HTTP ${apiResponse.status}`;
+        "Gemini API error. HTTP " + response.status;
 
-      throw new Error(message);
-    }
-  } finally {
-    clearTimeout(timeout);
-  }
-
-  const answer = result?.candidates?.[0]?.content?.parts
-    ?.map(part => part.text || "")
-    .join("")
-    .trim();
-
-  if (!answer) {
-    throw new Error(
-      "The AI model returned an empty response. Please try again."
-    );
-  }
-
-  return answer;
-}
-
-export async function handler(event) {
-  if (event.httpMethod === "OPTIONS") {
-    return {
-      statusCode: 204,
-      headers: HEADERS,
-      body: ""
-    };
-  }
-
-  if (event.httpMethod !== "POST") {
-    return response(405, {
-      error: "Only POST requests are supported."
-    });
-  }
-
-  try {
-    const body = JSON.parse(event.body || "{}");
-
-    const mode = cleanText(body.mode || "chat").toLowerCase();
-
-    const message = cleanText(
-      body.message || body.prompt || body.text
-    );
-
-    const document = getDocument(body);
-
-    const allowedModes = [
-      "chat",
-      "translate",
-      "write",
-      "voice",
-      "document"
-    ];
-
-    if (!allowedModes.includes(mode)) {
-      return response(400, {
-        error: "Unsupported mode: " + mode
+      return jsonResponse(response.status, {
+        success: false,
+        error: apiError
       });
     }
 
-    if (!message && !document) {
-      return response(400, {
-        error: "Please enter a message."
+    // Extract AI answer
+    const answer = (
+      result?.candidates?.[0]?.content?.parts || []
+    )
+      .map(part => part.text || "")
+      .join("")
+      .trim();
+
+    if (!answer) {
+      return jsonResponse(502, {
+        success: false,
+        error: "Gemini returned an empty answer."
       });
     }
 
-    const answer = await generateText(
-      mode,
-      message,
-      body.history,
-      document
-    );
-
-    return response(200, {
+    // Successful response
+    return jsonResponse(200, {
       success: true,
-      answer,
-      speechText: mode === "voice" ? answer : null,
+      mode: mode,
+      answer: answer,
       model: MODEL
     });
 
   } catch (error) {
-    const message =
-      error.name === "AbortError"
-        ? "Google API request timed out. Please try again."
-        : error.message || "An unexpected server error occurred.";
 
-    return response(500, {
-      success: false,
-      error: message
-    });
+    const isTimeout = error.name === "AbortError";
+
+    return jsonResponse(
+      isTimeout ? 504 : 500,
+      {
+        success: false,
+        error: isTimeout
+          ? "Gemini request timed out. Please try again."
+          : (error.message || "Internal server error.")
+      }
+    );
+
   }
-}
+};

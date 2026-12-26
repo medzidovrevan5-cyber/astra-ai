@@ -11,8 +11,8 @@
 
   <!-- PWA -->
   <link rel="manifest" href="/manifest.json">
-  <link rel="icon" type="image/png" href="/icons/icon-192.png">
-  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="/icon-192.png">
 
   <style>
     * {
@@ -255,7 +255,6 @@
 
   <script>
     const messages = document.getElementById("messages");
-    const welcome = document.getElementById("welcome");
     const messageInput = document.getElementById("message");
     const sendButton = document.getElementById("send");
     const statusText = document.getElementById("status");
@@ -277,6 +276,8 @@
     };
 
     function addMessage(text, sender) {
+      const welcome = document.getElementById("welcome");
+
       if (welcome) {
         welcome.remove();
       }
@@ -387,11 +388,7 @@
         statusText.textContent = "";
 
       } catch (error) {
-        addMessage(
-          "Xəta: " + error.message,
-          "assistant"
-        );
-
+        addMessage("Xəta: " + error.message, "assistant");
         statusText.textContent = "Sorğu tamamlanmadı.";
       } finally {
         sendButton.disabled = false;
@@ -400,14 +397,31 @@
       }
     });
 
-    // PWA Service Worker
+    // PWA Service Worker registration
     if ("serviceWorker" in navigator) {
-      window.addEventListener("load", () => {
-        navigator.serviceWorker
-          .register("/service-worker.js")
-          .catch(error => {
-            console.error("Service Worker xətası:", error);
-          });
+      window.addEventListener("load", async () => {
+        try {
+          const registration =
+            await navigator.serviceWorker.register(
+              "/service-worker.js",
+              {
+                scope: "/",
+                updateViaCache: "none"
+              }
+            );
+
+          await registration.update();
+
+          console.log(
+            "ASTRAL AI Service Worker aktivdir."
+          );
+
+        } catch (error) {
+          console.error(
+            "Service Worker xətası:",
+            error
+          );
+        }
       });
     }
   </script>
